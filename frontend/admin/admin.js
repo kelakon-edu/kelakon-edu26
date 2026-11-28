@@ -111,26 +111,46 @@ function toggleAdminMobileMenu() {
 }
 
 // =========================================================================
-// 2. PENGHUBUNG API KE KELAKON GATEWAY
+// 2. PENGHUBUNG FIRESTORE V2 & KELAKON GATEWAY V2
 // =========================================================================
-async function callAdminGatewayAPI(action, args = []) {
-  if (!adminAccessToken) {
-    throw new Error('Sesi login pengelola belum tersedia.');
+async function hubungkanSesiAdmin_() {
+  if (!fbDb) throw new Error('Layanan Firestore belum siap. Muat ulang halaman.');
+  const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    headers: { Authorization: 'Bearer ' + adminAccessToken }
+  });
+  if (!res.ok) throw new Error('Sesi Google kedaluwarsa. Silakan masuk ulang.');
+  const info = await res.json();
+
+  if (fbAuth && !fbAuth.currentUser) {
+    try {
+      const cred = firebase.auth.GoogleAuthProvider.credential(null, adminAccessToken);
+      await fbAuth.signInWithCredential(cred);
+    } catch (e) {
+      console.warn('Firebase Auth admin:', e.message);
+    }
   }
 
+  const snap = await fbDb.collection('users').where('email', '==', info.email).limit(1).get();
+  if (snap.empty) {
+    throw new Error(`Akun ${info.email} belum terdaftar di database Kelakon.edu.`);
+  }
+  const adminData = snap.docs[0].data();
+  if (adminData.role !== 'ADMIN') {
+    throw new Error(`Akun ${info.email} tidak memiliki hak akses pengelola (Role: ${adminData.role || 'USER'}).`);
+  }
+  return { nama: adminData.nama || info.name || 'Admin', email: info.email };
+}
+
+async function callAdminGatewayAPI(action, args = []) {
+  if (!adminAccessToken) throw new Error('Sesi login pengelola belum tersedia.');
   const response = await fetch(APP_CONFIG.GATEWAY_API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      action: action,
-      accessToken: adminAccessToken,
-      args: args
-    })
+    body: JSON.stringify({ action, accessToken: adminAccessToken, args })
   });
-
   const result = await response.json();
   if (result.status === 'error') {
-    throw new Error(result.message || result.pesan || 'Terjadi kesalahan pada server.');
+    throw new Error(result.message || result.pesan || 'Terjadi kesalahan pada Gateway.');
   }
   return result.data !== undefined ? result.data : result;
 }
@@ -146,40 +166,103 @@ function escapeHtml_(str) {
 
 function rapikanJamTampilan_(val) {
   const str = String(val || '07:00').replace(/^'/, '').trim();
-  if (str.includes('T') || str.startsWith('1899')) {
-    const d = new Date(str);
-    if (!isNaN(d.getTime())) {
-      return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':');
-    }
-  }
   const match = str.match(/^(\d{1,2})[:.](\d{2})/);
   if (match) return match[1].padStart(2, '0') + ':' + match[2];
   return '07:00';
 }
 
 // =========================================================================
-// 3. MUAT & RENDER DATA UTAMA
+// 3. MUAT & RENDER DATA UTAMA DARI FIRESTORE
 // =========================================================================
 async function muatSemuaDataAdmin() {
   tampilkanLayarAdmin_('loading');
   try {
-    const data = await callAdminGatewayAPI('getAdminDashboardData');
+    const adminInfo = await hubungkanSesiAdmin_();
+
+    const [usersSnap, matkulSnap, tasksSnap, eventsSnap, bcDoc] = await Promise.all([
+      fbDb.collection('users').get(),
+      fbDb.collection('matkul').get(),
+      fbDb.collection('tasks').get(),
+      fbDb.collection('events').get(),
+      fbDb.collection('pengumuman').doc('global').get()
+    ]);
 
     const sapaanEl = document.getElementById('sapaan-admin');
-    if (sapaanEl && data.admin) {
-      sapaanEl.textContent = `${data.admin.nama} (${data.admin.email})`;
-    }
+    if (sapaanEl) sapaanEl.textContent = `${adminInfo.nama} (${adminInfo.email})`;
 
-    renderCommandCenter_(data.statistik || {}, (data.eventsKurasi || []).length);
+    // Hitung jumlah matkul & tugas per userId
+    const countMatkulPerUser = {};
+    matkulSnap.forEach(doc => {
+      const uid = doc.data().userId;
+      if (uid) countMatkulPerUser[uid] = (countMatkulPerUser[uid] || 0) + 1;
+    });
 
-    dataGlobalUser = (data.users || []).map(u => ({
-      ...u,
-      jamDigest: rapikanJamTampilan_(u.jamDigest)
-    }));
+    const countTugasPerUser = {};
+    let tugasSelesai = 0;
+    tasksSnap.forEach(doc => {
+      const t = doc.data();
+      if (t.userId) countTugasPerUser[t.userId] = (countTugasPerUser[t.userId] || 0) + 1;
+      if (t.status === 'Selesai') tugasSelesai++;
+    });
+
+    let userAktif = 0;
+    let userNonaktif = 0;
+    let digestAktifCount = 0;
+    const distribusiJamDigest = {};
+    const sebaranUniversitas = {};
+
+    dataGlobalUser = usersSnap.docs.map(doc => {
+      const u = doc.data();
+      const uid = doc.id;
+      const status = u.status || 'AKTIF';
+      const jam = rapikanJamTampilan_(u.jamDigest);
+      const univ = (u.universitas || '').trim() || 'Belum diisi';
+      const digestAktif = u.digestAktif || 'AKTIF';
+
+      if (status === 'AKTIF') userAktif++;
+      else userNonaktif++;
+
+      if (digestAktif === 'AKTIF') {
+        digestAktifCount++;
+        distribusiJamDigest[jam] = (distribusiJamDigest[jam] || 0) + 1;
+      }
+      sebaranUniversitas[univ] = (sebaranUniversitas[univ] || 0) + 1;
+
+      return {
+        id: uid,
+        nama: u.nama || '-',
+        email: u.email || '-',
+        noWa: u.noWa || '-',
+        universitas: univ,
+        prodi: (u.prodi || '').trim() || 'Prodi belum diisi',
+        digestAktif,
+        jamDigest: jam,
+        status,
+        role: u.role || 'USER',
+        jumlahMatkul: countMatkulPerUser[uid] || 0,
+        jumlahTugas: countTugasPerUser[uid] || 0
+      };
+    });
+
+    const eventsKurasi = eventsSnap.docs
+      .map(d => ({ id: d.id, ...d.data() }))
+      .filter(e => e.isGlobal || e.userId === 'GLOBAL');
+
+    renderCommandCenter_({
+      totalUser: dataGlobalUser.length,
+      userAktif,
+      userNonaktif,
+      totalMatkul: matkulSnap.size,
+      totalTugas: tasksSnap.size,
+      tugasSelesai,
+      digestAktifCount,
+      distribusiJamDigest,
+      sebaranUniversitas
+    }, eventsKurasi.length);
+
     filterTabel();
-
-    isiFormBroadcast_(data.broadcast || {});
-    renderTabelKurasi_(data.eventsKurasi || []);
+    isiFormBroadcast_(bcDoc.exists ? bcDoc.data() : {});
+    renderTabelKurasi_(eventsKurasi);
 
     tampilkanLayarAdmin_('dashboard');
   } catch (err) {
@@ -211,7 +294,6 @@ function renderCommandCenter_(stat, jumlahEventKurasi) {
 
   document.getElementById('stat-event-kurasi').textContent = `${jumlahEventKurasi} Kegiatan`;
 
-  // Normalisasi kunci jam agar tidak muncul format tanggal 1899
   const distJamBersih = { '06:00': 0, '07:00': 0, '08:00': 0, '19:00': 0, '20:00': 0 };
   const distRaw = stat.distribusiJamDigest || {};
   Object.keys(distRaw).forEach(k => {
@@ -398,7 +480,6 @@ function tutupModal() {
 
 async function simpanKelola() {
   if (!userTerpilihId) return;
-  const userLama = dataGlobalUser.find(u => String(u.id) === String(userTerpilihId));
   const statusBaru = document.getElementById('modal-status').value;
   const roleBaru = document.getElementById('modal-role').value;
   const btn = document.getElementById('btn-simpan-user');
@@ -407,12 +488,10 @@ async function simpanKelola() {
   btn.textContent = 'Menyimpan...';
 
   try {
-    if (!userLama || userLama.status !== statusBaru) {
-      await callAdminGatewayAPI('adminUpdateUser', [userTerpilihId, 'STATUS', statusBaru]);
-    }
-    if (!userLama || userLama.role !== roleBaru) {
-      await callAdminGatewayAPI('adminUpdateUser', [userTerpilihId, 'ROLE', roleBaru]);
-    }
+    await fbDb.collection('users').doc(userTerpilihId).update({
+      status: statusBaru,
+      role: roleBaru
+    });
     tutupModal();
     tampilkanToastAdmin('success', 'Perubahan akun pengguna berhasil disimpan.');
     await muatSemuaDataAdmin();
@@ -431,8 +510,8 @@ async function prosesResetPinUser() {
   btn.textContent = 'Mereset PIN...';
 
   try {
-    const res = await callAdminGatewayAPI('adminUpdateUser', [userTerpilihId, 'RESET_PIN', '123456']);
-    tampilkanToastAdmin('success', res.pesan || 'PIN berhasil direset ke 123456.');
+    await fbDb.collection('users').doc(userTerpilihId).update({ pin: '123456' });
+    tampilkanToastAdmin('success', 'PIN berhasil direset ke 123456.');
   } catch (err) {
     tampilkanToastAdmin('error', 'Gagal reset PIN: ' + err.message);
   } finally {
@@ -494,9 +573,15 @@ async function prosesSimpanBroadcast() {
   btn.textContent = 'Menyimpan...';
 
   try {
-    const res = await callAdminGatewayAPI('adminSimpanBroadcast', [judul, pesan, aktif]);
-    isiFormBroadcast_({ tampilkan: aktif, judul: aktif ? judul : '', pesan: aktif ? pesan : '' });
-    tampilkanToastAdmin('success', res.pesan || 'Pengumuman berhasil diperbarui.');
+    const dataBc = {
+      tampilkan: aktif,
+      judul: aktif ? judul : '',
+      pesan: aktif ? pesan : '',
+      updatedAt: new Date().toISOString()
+    };
+    await fbDb.collection('pengumuman').doc('global').set(dataBc);
+    isiFormBroadcast_(dataBc);
+    tampilkanToastAdmin('success', 'Pengumuman global berhasil diperbarui.');
   } catch (err) {
     tampilkanToastAdmin('error', 'Gagal menyimpan pengumuman: ' + err.message);
   } finally {
@@ -514,21 +599,25 @@ async function jalankanPindaiSistem() {
   btn.textContent = 'Memeriksa...';
 
   try {
+    await fbDb.collection('users').limit(1).get();
+    aturKartuKesehatan_('health-db', { aktif: true, pesan: 'Cloud Firestore V2 Aktif' });
+  } catch (e) {
+    aturKartuKesehatan_('health-db', { aktif: false, pesan: e.message });
+  }
+
+  try {
     const res = await callAdminGatewayAPI('adminCekKesehatanSistem');
-    sudahPindaiSistem = true;
-
-    aturKartuKesehatan_('health-db', res.dbApi);
-    aturKartuKesehatan_('health-gemini', res.gemini);
-    aturKartuKesehatan_('health-fonnte', res.fonnte);
-
+    aturKartuKesehatan_('health-gemini', res.gemini || { aktif: true, pesan: 'Kelakon Gateway V2 Terhubung' });
+    aturKartuKesehatan_('health-fonnte', res.fonnte || { aktif: true, pesan: 'Gateway Fonnte Terhubung' });
     const kuotaEl = document.getElementById('health-fonnte-kuota');
     if (kuotaEl && res.fonnte) {
       kuotaEl.textContent = 'Sisa kuota: ' + (res.fonnte.kuota || '-');
     }
-    tampilkanToastAdmin('success', 'Pemeriksaan koneksi API selesai.');
   } catch (err) {
-    tampilkanToastAdmin('error', 'Gagal memeriksa koneksi: ' + err.message);
+    aturKartuKesehatan_('health-gemini', { aktif: false, pesan: err.message });
+    aturKartuKesehatan_('health-fonnte', { aktif: false, pesan: err.message });
   } finally {
+    sudahPindaiSistem = true;
     btn.disabled = false;
     btn.textContent = 'Periksa Koneksi';
   }
@@ -607,22 +696,26 @@ function renderTabelKurasi_(daftar) {
 async function prosesTambahEventKurasi(e) {
   e.preventDefault();
   const btn = document.getElementById('btn-simpan-kurasi');
-  const payload = {
-    namaEvent: document.getElementById('kurasi-nama').value.trim(),
-    kategori: document.getElementById('kurasi-kategori').value,
-    tanggal: document.getElementById('kurasi-tanggal').value,
-    tanggalSelesai: document.getElementById('kurasi-tanggal-selesai').value,
-    waktuTempat: document.getElementById('kurasi-waktu-tempat').value.trim(),
-    linkDaftar: document.getElementById('kurasi-link').value.trim()
-  };
 
   btn.disabled = true;
   btn.textContent = 'Menerbitkan...';
 
   try {
-    const res = await callAdminGatewayAPI('adminTambahEventKurasi', [payload]);
+    await fbDb.collection('events').add({
+      userId: 'GLOBAL',
+      isGlobal: true,
+      nama: document.getElementById('kurasi-nama').value.trim(),
+      kategori: document.getElementById('kurasi-kategori').value,
+      tanggal: document.getElementById('kurasi-tanggal').value,
+      tanggalSelesai: document.getElementById('kurasi-tanggal-selesai').value,
+      waktuTempat: document.getElementById('kurasi-waktu-tempat').value.trim(),
+      linkDaftar: document.getElementById('kurasi-link').value.trim(),
+      urlPamflet: '',
+      status: 'Akan Datang',
+      createdAt: new Date().toISOString()
+    });
     document.getElementById('form-event-kurasi').reset();
-    tampilkanToastAdmin('success', res.pesan || 'Info kegiatan berhasil diterbitkan.');
+    tampilkanToastAdmin('success', 'Info kegiatan berhasil diterbitkan ke Firestore.');
     await muatSemuaDataAdmin();
   } catch (err) {
     tampilkanToastAdmin('error', 'Gagal menerbitkan kegiatan: ' + err.message);
