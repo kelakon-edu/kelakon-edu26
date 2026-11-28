@@ -264,6 +264,10 @@ async function callGatewayAPI(action, payload = {}) {
     throw new Error('Sesi login belum tersedia. Silakan masuk kembali.');
   }
 
+  if (typeof tanganiLayananV2 === 'function') {
+    return await tanganiLayananV2(action, payload);
+  }
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 25000);
 
