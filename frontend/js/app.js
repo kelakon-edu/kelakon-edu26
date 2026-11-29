@@ -2391,11 +2391,10 @@ function filterDaftarKampusProfil(cariSemuaProvinsi = false) {
 }
 
 function pilihKampusDariDaftar(namaResmi, provTerpilih = '') {
-  if (provTerpilih) {
-    const selectProv = document.getElementById('profil-provinsi');
-    if (selectProv && selectProv.value !== provTerpilih) {
-      selectProv.value = provTerpilih;
-    }
+  const selectProv = document.getElementById('profil-provinsi');
+  // Hanya isi provinsi otomatis jika mahasiswa belum memilih provinsi sama sekali
+  if (selectProv && !selectProv.value && provTerpilih) {
+    selectProv.value = provTerpilih;
   }
   document.getElementById('profil-cari-kampus').value = namaResmi;
   document.getElementById('profil-universitas').value = namaResmi;

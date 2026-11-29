@@ -3,7 +3,56 @@ let adminAccessToken = localStorage.getItem('klk_admin_token') || null;
 let dataGlobalUser = [];
 let dataKurasiGlobal = [];
 let userTerpilihId = '';
+let provinsiTerpilihAdmin = '';
 let sudahPindaiSistem = false;
+
+const PETA_38_PROVINSI = [
+  // Sumatera (10)
+  { nama: 'Aceh', kode: 'ACE', lx: 52, ly: 55, d: 'M 28,28 L 76,42 L 66,76 L 34,62 Z' },
+  { nama: 'Sumatera Utara', kode: 'SUMUT', lx: 92, ly: 77, d: 'M 76,42 L 122,74 L 104,108 L 66,76 Z' },
+  { nama: 'Sumatera Barat', kode: 'SUMBAR', lx: 96, ly: 124, d: 'M 66,76 L 104,108 L 126,144 L 92,152 Z' },
+  { nama: 'Riau', kode: 'RIAU', lx: 138, ly: 106, d: 'M 122,74 L 168,96 L 154,136 L 104,108 Z' },
+  { nama: 'Kepulauan Riau', kode: 'KEPRI', lx: 202, ly: 93, d: 'M 182,76 L 222,76 L 222,104 L 182,104 Z' },
+  { nama: 'Jambi', kode: 'JAMBI', lx: 138, ly: 142, d: 'M 104,108 L 154,136 L 166,166 L 126,144 Z' },
+  { nama: 'Bengkulu', kode: 'BKL', lx: 124, ly: 178, d: 'M 92,152 L 126,144 L 154,196 L 130,206 Z' },
+  { nama: 'Sumatera Selatan', kode: 'SUMSEL', lx: 164, ly: 176, d: 'M 126,144 L 166,166 L 204,194 L 154,196 Z' },
+  { nama: 'Kepulauan Bangka Belitung', kode: 'BABEL', lx: 232, ly: 169, d: 'M 212,152 L 252,152 L 252,180 L 212,180 Z' },
+  { nama: 'Lampung', kode: 'LPG', lx: 186, ly: 217, d: 'M 154,196 L 204,194 L 214,234 L 172,234 Z' },
+  // Jawa (6)
+  { nama: 'Banten', kode: 'BTN', lx: 239, ly: 274, d: 'M 224,254 L 254,254 L 254,288 L 224,288 Z' },
+  { nama: 'DKI Jakarta', kode: 'DKI', lx: 272, ly: 258, d: 'M 256,244 L 288,244 L 288,266 L 256,266 Z' },
+  { nama: 'Jawa Barat', kode: 'JABAR', lx: 284, ly: 283, d: 'M 256,268 L 312,268 L 312,292 L 256,292 Z' },
+  { nama: 'Jawa Tengah', kode: 'JATENG', lx: 343, ly: 271, d: 'M 314,256 L 372,256 L 372,280 L 314,280 Z' },
+  { nama: 'DI Yogyakarta', kode: 'DIY', lx: 350, ly: 296, d: 'M 332,282 L 368,282 L 368,304 L 332,304 Z' },
+  { nama: 'Jawa Timur', kode: 'JATIM', lx: 409, ly: 277, d: 'M 374,256 L 444,256 L 444,292 L 374,292 Z' },
+  // Bali & Nusa Tenggara (3)
+  { nama: 'Bali', kode: 'BALI', lx: 469, ly: 287, d: 'M 452,272 L 486,272 L 486,296 L 452,296 Z' },
+  { nama: 'Nusa Tenggara Barat', kode: 'NTB', lx: 517, ly: 289, d: 'M 492,274 L 542,274 L 542,298 L 492,298 Z' },
+  { nama: 'Nusa Tenggara Timur', kode: 'NTT', lx: 582, ly: 293, d: 'M 548,276 L 616,276 L 616,304 L 548,304 Z' },
+  // Kalimantan (5)
+  { nama: 'Kalimantan Barat', kode: 'KALBAR', lx: 327, ly: 155, d: 'M 298,118 L 356,118 L 356,186 L 298,186 Z' },
+  { nama: 'Kalimantan Tengah', kode: 'KALTENG', lx: 386, ly: 174, d: 'M 358,136 L 414,136 L 414,206 L 358,206 Z' },
+  { nama: 'Kalimantan Selatan', kode: 'KALSEL', lx: 436, ly: 193, d: 'M 416,166 L 456,166 L 456,214 L 416,214 Z' },
+  { nama: 'Kalimantan Timur', kode: 'KALTIM', lx: 446, ly: 137, d: 'M 416,104 L 476,104 L 476,164 L 416,164 Z' },
+  { nama: 'Kalimantan Utara', kode: 'KALTARA', lx: 444, ly: 86, d: 'M 416,64 L 472,64 L 472,102 L 416,102 Z' },
+  // Sulawesi (6)
+  { nama: 'Sulawesi Utara', kode: 'SULUT', lx: 600, ly: 107, d: 'M 576,92 L 624,92 L 624,116 L 576,116 Z' },
+  { nama: 'Gorontalo', kode: 'GTO', lx: 554, ly: 113, d: 'M 534,98 L 574,98 L 574,122 L 534,122 Z' },
+  { nama: 'Sulawesi Tengah', kode: 'SULTENG', lx: 555, ly: 147, d: 'M 526,124 L 584,124 L 584,164 L 526,164 Z' },
+  { nama: 'Sulawesi Barat', kode: 'SULBAR', lx: 517, ly: 178, d: 'M 502,156 L 532,156 L 532,194 L 502,194 Z' },
+  { nama: 'Sulawesi Selatan', kode: 'SULSEL', lx: 535, ly: 222, d: 'M 514,196 L 556,196 L 556,242 L 514,242 Z' },
+  { nama: 'Sulawesi Tenggara', kode: 'SULTRA', lx: 581, ly: 203, d: 'M 560,174 L 602,174 L 602,226 L 560,226 Z' },
+  // Maluku (2)
+  { nama: 'Maluku Utara', kode: 'MALUT', lx: 667, ly: 132, d: 'M 642,110 L 692,110 L 692,148 L 642,148 Z' },
+  { nama: 'Maluku', kode: 'MALUKU', lx: 668, ly: 200, d: 'M 638,176 L 698,176 L 698,218 L 638,218 Z' },
+  // Papua (6)
+  { nama: 'Papua Barat Daya', kode: 'PBD', lx: 740, ly: 153, d: 'M 716,132 L 764,132 L 764,168 L 716,168 Z' },
+  { nama: 'Papua Barat', kode: 'PAPBAR', lx: 768, ly: 190, d: 'M 744,170 L 792,170 L 792,204 L 744,204 Z' },
+  { nama: 'Papua Tengah', kode: 'PAPTENG', lx: 818, ly: 198, d: 'M 794,174 L 842,174 L 842,216 L 794,216 Z' },
+  { nama: 'Papua', kode: 'PAPUA', lx: 839, ly: 158, d: 'M 812,138 L 866,138 L 866,172 L 812,172 Z' },
+  { nama: 'Papua Pegunungan', kode: 'PAPPEG', lx: 870, ly: 198, d: 'M 844,174 L 896,174 L 896,216 L 844,216 Z' },
+  { nama: 'Papua Selatan', kode: 'PAPSEL', lx: 859, ly: 249, d: 'M 824,218 L 894,218 L 894,274 L 824,274 Z' }
+];
 
 // =========================================================================
 // 1. INISIALISASI TEMA, GOOGLE OAUTH & VERIFIKASI SESI ADMIN
@@ -79,6 +128,7 @@ function logoutAdmin() {
   bersihkanSesiAdmin_();
   dataGlobalUser = [];
   dataKurasiGlobal = [];
+  provinsiTerpilihAdmin = '';
   sudahPindaiSistem = false;
   tampilkanLayarAdmin_('login');
   tampilkanToastAdmin('info', 'Anda telah keluar dari panel pengelola.');
@@ -94,6 +144,10 @@ function toggleAdminDarkMode() {
   const sun = document.getElementById('admin-icon-sun');
   if (moon) moon.classList.toggle('hidden', isDark);
   if (sun) sun.classList.toggle('hidden', !isDark);
+
+  if (dataGlobalUser.length > 0) {
+    renderPetaDanSebaranGeografis_();
+  }
 }
 
 function toggleAdminMobileMenu() {
@@ -181,26 +235,38 @@ function formatTanggalIndo_(isoStr) {
 }
 
 // =========================================================================
-// 3. MUAT & RENDER DATA UTAMA DARI FIRESTORE (HANYA REKAP, TANPA ISI PRIVAT)
+// 3. MUAT & RENDER DATA UTAMA DARI FIRESTORE
 // =========================================================================
 async function muatSemuaDataAdmin() {
   tampilkanLayarAdmin_('loading');
   try {
     const adminInfo = await hubungkanSesiAdmin_();
 
-    const [usersSnap, matkulSnap, tasksSnap, eventsSnap, kalenderSnap, bcDoc] = await Promise.all([
+    const [usersSnap, matkulSnap, tasksSnap, eventsSnap, kalenderSnap, bcDoc, resKampus] = await Promise.all([
       fbDb.collection('users').get(),
       fbDb.collection('matkul').get(),
       fbDb.collection('tasks').get(),
       fbDb.collection('events').get(),
       fbDb.collection('kalender').get(),
-      fbDb.collection('pengumuman').doc('global').get()
+      fbDb.collection('pengumuman').doc('global').get(),
+      fetch('../data/kampus-indonesia.json').catch(() => null)
     ]);
+
+    // Bangun kamus pencocokan Nama Kampus -> Provinsi untuk akun lama
+    const mapKampusKeProvinsi = {};
+    if (resKampus && resKampus.ok) {
+      const datasetKampus = await resKampus.json();
+      Object.entries(datasetKampus).forEach(([namaProv, daftar]) => {
+        (daftar || []).forEach(k => {
+          if (k.nama) mapKampusKeProvinsi[k.nama.toLowerCase().trim()] = namaProv;
+          if (k.singkatan) mapKampusKeProvinsi[k.singkatan.toLowerCase().trim()] = namaProv;
+        });
+      });
+    }
 
     const sapaanEl = document.getElementById('sapaan-admin');
     if (sapaanEl) sapaanEl.textContent = `${adminInfo.nama} (${adminInfo.email})`;
 
-    // Hitung jumlah data per userId (tanpa membaca isi matkul/tugas)
     const countMatkulPerUser = {};
     matkulSnap.forEach(doc => {
       const uid = doc.data().userId;
@@ -236,14 +302,15 @@ async function muatSemuaDataAdmin() {
     let userNonaktif = 0;
     let digestAktifCount = 0;
     const distribusiJamDigest = {};
-    const sebaranUniversitas = {};
 
     dataGlobalUser = usersSnap.docs.map(doc => {
       const u = doc.data();
       const uid = doc.id;
       const status = u.status || 'AKTIF';
       const jam = rapikanJamTampilan_(u.jamDigest);
-      const univ = (u.universitas || '').trim() || 'Belum diisi';
+      const univAsli = (u.universitas || '').trim();
+      const provinsi = (u.provinsi || '').trim() || mapKampusKeProvinsi[univAsli.toLowerCase()] || '';
+      const univ = univAsli || 'Belum diisi';
       const fakultas = (u.fakultas || '').trim();
       const prodi = (u.prodi || '').trim() || 'Prodi belum diisi';
       const alamat = (u.alamat || '').trim() || 'Belum diisi';
@@ -257,13 +324,13 @@ async function muatSemuaDataAdmin() {
         digestAktifCount++;
         distribusiJamDigest[jam] = (distribusiJamDigest[jam] || 0) + 1;
       }
-      sebaranUniversitas[univ] = (sebaranUniversitas[univ] || 0) + 1;
 
       return {
         id: uid,
         nama: u.nama || '-',
         email: u.email || '-',
         noWa: u.noWa || '-',
+        provinsi,
         universitas: univ,
         fakultas,
         prodi,
@@ -291,10 +358,10 @@ async function muatSemuaDataAdmin() {
       totalTugas: tasksSnap.size,
       tugasSelesai,
       digestAktifCount,
-      distribusiJamDigest,
-      sebaranUniversitas
+      distribusiJamDigest
     }, eventsKurasi.length);
 
+    renderPetaDanSebaranGeografis_();
     filterTabel();
     isiFormBroadcast_(bcDoc.exists ? bcDoc.data() : {});
     renderTabelKurasi_(eventsKurasi);
@@ -344,32 +411,172 @@ function renderCommandCenter_(stat, jumlahEventKurasi) {
     const jumlah = Number(distJamBersih[jam] || 0);
     const lebar = Math.round((jumlah / maxJam) * 100);
     return `
-      <div>
-        <div class="flex justify-between text-xs font-semibold mb-1">
+      <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700">
+        <div class="flex justify-between text-xs font-semibold mb-1.5">
           <span class="text-slate-700 dark:text-slate-200">${escapeHtml_(jam)} WIB</span>
-          <span class="text-slate-500 dark:text-slate-400">${jumlah} pengguna</span>
+          <span class="text-slate-500 dark:text-slate-400">${jumlah} akun</span>
         </div>
-        <div class="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
+        <div class="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
           <div class="bg-blue-600 dark:bg-blue-500 h-2 rounded-full transition-all duration-500" style="width: ${lebar}%"></div>
         </div>
       </div>
     `;
   }).join('');
+}
 
-  const univContainer = document.getElementById('sebaran-univ-container');
-  const sebaran = stat.sebaranUniversitas || {};
-  const entriUniv = Object.entries(sebaran).sort((a, b) => b[1] - a[1]);
+// =========================================================================
+// 3B. PETA INDONESIA 38 PROVINSI & DRILL-DOWN KAMPUS
+// =========================================================================
+function pilihFilterProvinsiAdmin(namaProv) {
+  provinsiTerpilihAdmin = (provinsiTerpilihAdmin === namaProv) ? '' : namaProv;
+  renderPetaDanSebaranGeografis_();
+}
 
-  if (entriUniv.length === 0) {
-    univContainer.innerHTML = '<p class="text-xs text-slate-400">Belum ada data institusi tercatat.</p>';
-  } else {
-    univContainer.innerHTML = entriUniv.map(([namaUniv, jml]) => `
-      <div class="flex items-center justify-between p-3 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700">
-        <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate pr-3">${escapeHtml_(namaUniv)}</span>
-        <span class="text-xs font-bold text-blue-600 dark:text-blue-400 shrink-0">${jml} mhs</span>
-      </div>
-    `).join('');
+function warnaWilayahPeta_(jumlah, isSelected, isDark) {
+  if (isSelected) return isDark ? '#f59e0b' : '#d97706';
+  if (jumlah <= 0) return isDark ? '#334155' : '#e2e8f0';
+  if (jumlah <= 2) return isDark ? '#1e3a8a' : '#bfdbfe';
+  if (jumlah <= 10) return isDark ? '#1d4ed8' : '#60a5fa';
+  return isDark ? '#3b82f6' : '#2563eb';
+}
+
+function renderPetaDanSebaranGeografis_() {
+  const isDark = document.documentElement.classList.contains('dark');
+  const hitungProv = {};
+  let belumDiatur = 0;
+
+  dataGlobalUser.forEach(u => {
+    if (u.provinsi) {
+      hitungProv[u.provinsi] = (hitungProv[u.provinsi] || 0) + 1;
+    } else {
+      belumDiatur++;
+    }
+  });
+
+  const entriProvTerisi = Object.entries(hitungProv).sort((a, b) => b[1] - a[1]);
+  const elTerjangkau = document.getElementById('stat-provinsi-terjangkau');
+  const elTerbanyak = document.getElementById('stat-provinsi-terbanyak');
+  const elKosong = document.getElementById('stat-provinsi-kosong');
+
+  if (elTerjangkau) elTerjangkau.textContent = `${entriProvTerisi.length} / 38`;
+  if (elTerbanyak) {
+    elTerbanyak.textContent = entriProvTerisi.length > 0
+      ? `${entriProvTerisi[0][0]} (${entriProvTerisi[0][1]})`
+      : '-';
   }
+  if (elKosong) elKosong.textContent = `${belumDiatur} akun`;
+
+  // Render SVG Peta Indonesia
+  const petaContainer = document.getElementById('peta-indonesia-container');
+  if (petaContainer) {
+    const strokeCol = isDark ? '#0f172a' : '#ffffff';
+    const shapes = PETA_38_PROVINSI.map(p => {
+      const jml = hitungProv[p.nama] || 0;
+      const isSelected = provinsiTerpilihAdmin === p.nama;
+      const fill = warnaWilayahPeta_(jml, isSelected, isDark);
+      const textFill = (isSelected || jml >= 3) ? '#ffffff' : (isDark ? '#cbd5e1' : '#334155');
+      const namaAman = p.nama.replace(/'/g, "\\'");
+
+      return `
+        <g class="cursor-pointer transition-opacity hover:opacity-85"
+           onclick="pilihFilterProvinsiAdmin('${namaAman}')"
+           onmousemove="tampilkanTooltipPeta_(event, '${namaAman}', ${jml})"
+           onmouseleave="sembunyikanTooltipPeta_()">
+          <path d="${p.d}" fill="${fill}" stroke="${strokeCol}" stroke-width="1.5" stroke-linejoin="round"></path>
+          <text x="${p.lx}" y="${p.ly}" text-anchor="middle" font-size="7.5" font-weight="700" fill="${textFill}" pointer-events="none">${p.kode}</text>
+        </g>
+      `;
+    }).join('');
+
+    petaContainer.innerHTML = `
+      <svg viewBox="0 0 920 325" class="w-full h-auto select-none" role="img" aria-label="Peta Sebaran Pengguna Indonesia 38 Provinsi">
+        ${shapes}
+      </svg>
+    `;
+  }
+
+  // Render Daftar Sebaran Provinsi
+  const provContainer = document.getElementById('sebaran-provinsi-container');
+  const btnReset = document.getElementById('btn-reset-filter-prov');
+  if (btnReset) btnReset.classList.toggle('hidden', !provinsiTerpilihAdmin);
+
+  if (provContainer) {
+    const semuaEntri = [...entriProvTerisi];
+    if (belumDiatur > 0) semuaEntri.push(['Belum diatur', belumDiatur]);
+
+    if (semuaEntri.length === 0) {
+      provContainer.innerHTML = '<p class="text-xs text-slate-400">Belum ada data provinsi tercatat.</p>';
+    } else {
+      provContainer.innerHTML = semuaEntri.map(([namaProv, jml]) => {
+        const aktif = provinsiTerpilihAdmin === namaProv;
+        const namaAman = namaProv.replace(/'/g, "\\'");
+        const klikAttr = namaProv === 'Belum diatur' ? '' : `onclick="pilihFilterProvinsiAdmin('${namaAman}')"`;
+        const boxClass = aktif
+          ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-400 dark:border-blue-500'
+          : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200/80 dark:border-slate-700 hover:border-blue-300';
+
+        return `
+          <div ${klikAttr} class="flex items-center justify-between p-3 rounded-lg border ${boxClass} ${namaProv === 'Belum diatur' ? '' : 'cursor-pointer'} transition">
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate pr-3">${escapeHtml_(namaProv)}</span>
+            <span class="text-xs font-bold text-blue-600 dark:text-blue-400 shrink-0">${jml} mhs</span>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  // Render Daftar Sebaran Universitas (Terfilter jika ada provinsi terpilih)
+  const univContainer = document.getElementById('sebaran-univ-container');
+  const judulUniv = document.getElementById('judul-sebaran-univ');
+  const badgeUniv = document.getElementById('badge-filter-univ');
+
+  const userTersaring = provinsiTerpilihAdmin
+    ? dataGlobalUser.filter(u => u.provinsi === provinsiTerpilihAdmin)
+    : dataGlobalUser;
+
+  if (judulUniv) {
+    judulUniv.textContent = provinsiTerpilihAdmin
+      ? `Kampus di ${provinsiTerpilihAdmin}`
+      : 'Sebaran Asal Universitas';
+  }
+  if (badgeUniv) {
+    badgeUniv.classList.remove('hidden');
+    badgeUniv.textContent = provinsiTerpilihAdmin || 'Semua Provinsi';
+  }
+
+  const sebaranUniv = {};
+  userTersaring.forEach(u => {
+    const namaUniv = u.universitas || 'Belum diisi';
+    sebaranUniv[namaUniv] = (sebaranUniv[namaUniv] || 0) + 1;
+  });
+
+  const entriUniv = Object.entries(sebaranUniv).sort((a, b) => b[1] - a[1]);
+  if (univContainer) {
+    if (entriUniv.length === 0) {
+      univContainer.innerHTML = '<p class="text-xs text-slate-400">Belum ada mahasiswa tercatat pada wilayah ini.</p>';
+    } else {
+      univContainer.innerHTML = entriUniv.map(([namaUniv, jml]) => `
+        <div class="flex items-center justify-between p-3 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700">
+          <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate pr-3">${escapeHtml_(namaUniv)}</span>
+          <span class="text-xs font-bold text-blue-600 dark:text-blue-400 shrink-0">${jml} mhs</span>
+        </div>
+      `).join('');
+    }
+  }
+}
+
+function tampilkanTooltipPeta_(e, namaProv, jumlah) {
+  const tip = document.getElementById('tooltip-peta-indo');
+  if (!tip) return;
+  tip.textContent = `${namaProv}: ${jumlah} Mahasiswa`;
+  tip.style.left = (e.clientX + 12) + 'px';
+  tip.style.top = (e.clientY - 28) + 'px';
+  tip.classList.remove('hidden');
+}
+
+function sembunyikanTooltipPeta_() {
+  const tip = document.getElementById('tooltip-peta-indo');
+  if (tip) tip.classList.add('hidden');
 }
 
 // =========================================================================
@@ -427,7 +634,7 @@ function filterTabel() {
 
   const hasil = dataGlobalUser.filter(u => {
     const cocokStatus = filterStatus === 'SEMUA' || u.status === filterStatus;
-    const gabungan = `${u.nama} ${u.email} ${u.noWa} ${u.universitas} ${u.fakultas} ${u.prodi} ${u.alamat}`.toLowerCase();
+    const gabungan = `${u.nama} ${u.email} ${u.noWa} ${u.provinsi} ${u.universitas} ${u.fakultas} ${u.prodi} ${u.alamat}`.toLowerCase();
     const cocokTeks = !kataKunci || gabungan.includes(kataKunci);
     return cocokStatus && cocokTeks;
   });
@@ -458,6 +665,10 @@ function renderTabelUser_(daftar) {
       ? `${escapeHtml_(u.fakultas)} • ${escapeHtml_(u.prodi)}`
       : escapeHtml_(u.prodi);
 
+    const badgeProv = u.provinsi
+      ? `<div class="text-[11px] font-medium text-blue-600 dark:text-blue-400 mt-0.5">${escapeHtml_(u.provinsi)}</div>`
+      : '';
+
     const teksDigest = u.digestAktif === 'AKTIF'
       ? `<span class="text-slate-600 dark:text-slate-300">Aktif • ${escapeHtml_(u.jamDigest)} WIB</span>`
       : '<span class="text-slate-400">Dijeda</span>';
@@ -471,6 +682,7 @@ function renderTabelUser_(daftar) {
         <td class="p-4">
           <div class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml_(u.universitas)}</div>
           <div class="text-slate-500 dark:text-slate-400">${infoProdiFakultas}</div>
+          ${badgeProv}
         </td>
         <td class="p-4">
           <div class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml_(u.noWa)}</div>
@@ -507,6 +719,8 @@ function bukaModalKelola(uid) {
 
   document.getElementById('modal-nama').textContent = user.nama;
   document.getElementById('modal-email').textContent = `${user.email} (${user.id})`;
+  const modalProvEl = document.getElementById('modal-provinsi');
+  if (modalProvEl) modalProvEl.textContent = user.provinsi || 'Belum diatur';
   document.getElementById('modal-kampus').textContent = infoKampus || '-';
   document.getElementById('modal-alamat').textContent = user.alamat || 'Belum diisi';
   document.getElementById('modal-wa-digest').textContent = `${user.noWa} (${user.digestAktif}, ${user.jamDigest} WIB • Quiet: ${user.quietHours})`;
