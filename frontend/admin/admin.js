@@ -1,6 +1,7 @@
 let adminTokenClient = null;
 let adminAccessToken = localStorage.getItem('klk_admin_token') || null;
 let dataGlobalUser = [];
+let dataKurasiGlobal = [];
 let userTerpilihId = '';
 let sudahPindaiSistem = false;
 
@@ -77,6 +78,7 @@ function mulaiLoginAdmin() {
 function logoutAdmin() {
   bersihkanSesiAdmin_();
   dataGlobalUser = [];
+  dataKurasiGlobal = [];
   sudahPindaiSistem = false;
   tampilkanLayarAdmin_('login');
   tampilkanToastAdmin('info', 'Anda telah keluar dari panel pengelola.');
@@ -171,26 +173,34 @@ function rapikanJamTampilan_(val) {
   return '07:00';
 }
 
+function formatTanggalIndo_(isoStr) {
+  if (!isoStr) return '-';
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return '-';
+  return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 // =========================================================================
-// 3. MUAT & RENDER DATA UTAMA DARI FIRESTORE
+// 3. MUAT & RENDER DATA UTAMA DARI FIRESTORE (HANYA REKAP, TANPA ISI PRIVAT)
 // =========================================================================
 async function muatSemuaDataAdmin() {
   tampilkanLayarAdmin_('loading');
   try {
     const adminInfo = await hubungkanSesiAdmin_();
 
-    const [usersSnap, matkulSnap, tasksSnap, eventsSnap, bcDoc] = await Promise.all([
+    const [usersSnap, matkulSnap, tasksSnap, eventsSnap, kalenderSnap, bcDoc] = await Promise.all([
       fbDb.collection('users').get(),
       fbDb.collection('matkul').get(),
       fbDb.collection('tasks').get(),
       fbDb.collection('events').get(),
+      fbDb.collection('kalender').get(),
       fbDb.collection('pengumuman').doc('global').get()
     ]);
 
     const sapaanEl = document.getElementById('sapaan-admin');
     if (sapaanEl) sapaanEl.textContent = `${adminInfo.nama} (${adminInfo.email})`;
 
-    // Hitung jumlah matkul & tugas per userId
+    // Hitung jumlah data per userId (tanpa membaca isi matkul/tugas)
     const countMatkulPerUser = {};
     matkulSnap.forEach(doc => {
       const uid = doc.data().userId;
@@ -205,6 +215,23 @@ async function muatSemuaDataAdmin() {
       if (t.status === 'Selesai') tugasSelesai++;
     });
 
+    const countEventPerUser = {};
+    const eventsKurasi = [];
+    eventsSnap.forEach(doc => {
+      const e = doc.data();
+      if (e.isGlobal || e.userId === 'GLOBAL') {
+        eventsKurasi.push({ id: doc.id, ...e });
+      } else if (e.userId) {
+        countEventPerUser[e.userId] = (countEventPerUser[e.userId] || 0) + 1;
+      }
+    });
+
+    const countKalenderPerUser = {};
+    kalenderSnap.forEach(doc => {
+      const uid = doc.data().userId;
+      if (uid) countKalenderPerUser[uid] = (countKalenderPerUser[uid] || 0) + 1;
+    });
+
     let userAktif = 0;
     let userNonaktif = 0;
     let digestAktifCount = 0;
@@ -217,6 +244,10 @@ async function muatSemuaDataAdmin() {
       const status = u.status || 'AKTIF';
       const jam = rapikanJamTampilan_(u.jamDigest);
       const univ = (u.universitas || '').trim() || 'Belum diisi';
+      const fakultas = (u.fakultas || '').trim();
+      const prodi = (u.prodi || '').trim() || 'Prodi belum diisi';
+      const alamat = (u.alamat || '').trim() || 'Belum diisi';
+      const quietHours = (u.quietHours || '21:00 - 06:00').trim();
       const digestAktif = u.digestAktif || 'AKTIF';
 
       if (status === 'AKTIF') userAktif++;
@@ -234,19 +265,23 @@ async function muatSemuaDataAdmin() {
         email: u.email || '-',
         noWa: u.noWa || '-',
         universitas: univ,
-        prodi: (u.prodi || '').trim() || 'Prodi belum diisi',
+        fakultas,
+        prodi,
+        alamat,
+        quietHours,
+        createdAtText: formatTanggalIndo_(u.createdAt),
         digestAktif,
         jamDigest: jam,
         status,
         role: u.role || 'USER',
         jumlahMatkul: countMatkulPerUser[uid] || 0,
-        jumlahTugas: countTugasPerUser[uid] || 0
+        jumlahTugas: countTugasPerUser[uid] || 0,
+        jumlahEvent: countEventPerUser[uid] || 0,
+        jumlahKalender: countKalenderPerUser[uid] || 0
       };
     });
 
-    const eventsKurasi = eventsSnap.docs
-      .map(d => ({ id: d.id, ...d.data() }))
-      .filter(e => e.isGlobal || e.userId === 'GLOBAL');
+    dataKurasiGlobal = eventsKurasi;
 
     renderCommandCenter_({
       totalUser: dataGlobalUser.length,
@@ -392,7 +427,7 @@ function filterTabel() {
 
   const hasil = dataGlobalUser.filter(u => {
     const cocokStatus = filterStatus === 'SEMUA' || u.status === filterStatus;
-    const gabungan = `${u.nama} ${u.email} ${u.noWa} ${u.universitas} ${u.prodi}`.toLowerCase();
+    const gabungan = `${u.nama} ${u.email} ${u.noWa} ${u.universitas} ${u.fakultas} ${u.prodi} ${u.alamat}`.toLowerCase();
     const cocokTeks = !kataKunci || gabungan.includes(kataKunci);
     return cocokStatus && cocokTeks;
   });
@@ -419,6 +454,10 @@ function renderTabelUser_(daftar) {
       ? '<span class="ml-1.5 text-[10px] font-bold text-blue-600 dark:text-blue-400">(Pengelola)</span>'
       : '';
 
+    const infoProdiFakultas = u.fakultas
+      ? `${escapeHtml_(u.fakultas)} • ${escapeHtml_(u.prodi)}`
+      : escapeHtml_(u.prodi);
+
     const teksDigest = u.digestAktif === 'AKTIF'
       ? `<span class="text-slate-600 dark:text-slate-300">Aktif • ${escapeHtml_(u.jamDigest)} WIB</span>`
       : '<span class="text-slate-400">Dijeda</span>';
@@ -431,20 +470,23 @@ function renderTabelUser_(daftar) {
         </td>
         <td class="p-4">
           <div class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml_(u.universitas)}</div>
-          <div class="text-slate-500 dark:text-slate-400">${escapeHtml_(u.prodi)}</div>
+          <div class="text-slate-500 dark:text-slate-400">${infoProdiFakultas}</div>
         </td>
         <td class="p-4">
           <div class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml_(u.noWa)}</div>
           <div>${teksDigest}</div>
+          <div class="text-[11px] text-slate-400">Quiet: ${escapeHtml_(u.quietHours)}</div>
         </td>
         <td class="p-4 text-slate-600 dark:text-slate-300">
-          ${u.jumlahMatkul} Matkul, ${u.jumlahTugas} Tugas
+          <div>${u.jumlahMatkul} Matkul, ${u.jumlahTugas} Tugas</div>
+          <div class="text-[11px] text-slate-400">${u.jumlahEvent} Event, ${u.jumlahKalender} Agenda</div>
         </td>
         <td class="p-4">
           <span class="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
             <span class="w-2 h-2 rounded-full ${dotClass}"></span>
             ${escapeHtml_(u.status)}
           </span>
+          <div class="text-[11px] text-slate-400 mt-0.5">Daftar: ${escapeHtml_(u.createdAtText)}</div>
         </td>
         <td class="p-4 text-right">
           <button type="button" onclick="bukaModalKelola('${escapeHtml_(u.id)}')" class="px-3 py-1.5 bg-slate-100 hover:bg-blue-50 dark:bg-slate-700 dark:hover:bg-blue-900/30 text-slate-700 hover:text-blue-700 dark:text-slate-200 dark:hover:text-blue-300 text-xs font-semibold rounded-lg transition">
@@ -461,11 +503,15 @@ function bukaModalKelola(uid) {
   if (!user) return;
 
   userTerpilihId = user.id;
+  const infoKampus = [user.universitas, user.fakultas, user.prodi].filter(Boolean).join(' — ');
+
   document.getElementById('modal-nama').textContent = user.nama;
   document.getElementById('modal-email').textContent = `${user.email} (${user.id})`;
-  document.getElementById('modal-kampus').textContent = `${user.universitas} — ${user.prodi}`;
-  document.getElementById('modal-wa-digest').textContent = `${user.noWa} (Ringkasan ${user.digestAktif}, ${user.jamDigest} WIB)`;
-  document.getElementById('modal-aktivitas').textContent = `${user.jumlahMatkul} Mata Kuliah, ${user.jumlahTugas} Tugas`;
+  document.getElementById('modal-kampus').textContent = infoKampus || '-';
+  document.getElementById('modal-alamat').textContent = user.alamat || 'Belum diisi';
+  document.getElementById('modal-wa-digest').textContent = `${user.noWa} (${user.digestAktif}, ${user.jamDigest} WIB • Quiet: ${user.quietHours})`;
+  document.getElementById('modal-created-at').textContent = user.createdAtText;
+  document.getElementById('modal-aktivitas').textContent = `${user.jumlahMatkul} Matkul, ${user.jumlahTugas} Tugas, ${user.jumlahEvent} Event, ${user.jumlahKalender} Agenda`;
 
   document.getElementById('modal-status').value = ['AKTIF', 'NONAKTIF', 'DITOLAK'].includes(user.status) ? user.status : 'AKTIF';
   document.getElementById('modal-role').value = user.role === 'ADMIN' ? 'ADMIN' : 'USER';
@@ -672,7 +718,7 @@ function renderTabelKurasi_(daftar) {
   if (!tbody) return;
 
   if (daftar.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="4" class="p-6 text-center text-slate-400 text-xs">Belum ada info kegiatan yang diterbitkan.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-slate-400 text-xs">Belum ada info kegiatan yang diterbitkan.</td></tr>';
     return;
   }
 
@@ -688,6 +734,11 @@ function renderTabelKurasi_(daftar) {
         <td class="p-4 text-slate-600 dark:text-slate-300 font-medium">${escapeHtml_(ev.kategori)}</td>
         <td class="p-4 text-slate-600 dark:text-slate-300">${escapeHtml_(tgl)} • ${escapeHtml_(ev.waktuTempat)}</td>
         <td class="p-4">${linkHtml}</td>
+        <td class="p-4 text-right">
+          <button type="button" onclick="hapusEventKurasi('${escapeHtml_(ev.id)}')" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 text-xs font-semibold rounded-lg transition">
+            Hapus
+          </button>
+        </td>
       </tr>
     `;
   }).join('');
@@ -722,6 +773,20 @@ async function prosesTambahEventKurasi(e) {
   } finally {
     btn.disabled = false;
     btn.textContent = 'Terbitkan Info Kegiatan';
+  }
+}
+
+async function hapusEventKurasi(eventId) {
+  const item = dataKurasiGlobal.find(e => String(e.id) === String(eventId));
+  const namaKegiatan = item ? item.nama : 'kegiatan ini';
+  if (!confirm(`Hapus info kegiatan "${namaKegiatan}" secara permanen?`)) return;
+
+  try {
+    await fbDb.collection('events').doc(eventId).delete();
+    tampilkanToastAdmin('success', 'Info kegiatan berhasil dihapus.');
+    await muatSemuaDataAdmin();
+  } catch (err) {
+    tampilkanToastAdmin('error', 'Gagal menghapus kegiatan: ' + err.message);
   }
 }
 

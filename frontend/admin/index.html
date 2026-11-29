@@ -456,16 +456,17 @@
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse">
                 <thead>
-                  <tr class="bg-slate-50 dark:bg-slate-900/60 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
-                    <th class="p-4 font-bold">Nama Kegiatan</th>
-                    <th class="p-4 font-bold">Kategori</th>
-                    <th class="p-4 font-bold">Jadwal & Lokasi</th>
-                    <th class="p-4 font-bold">Tautan</th>
-                  </tr>
-                </thead>
-                <tbody id="tabel-body-kurasi" class="divide-y divide-slate-100 dark:divide-slate-700/60 text-xs">
-                  <tr><td colspan="4" class="p-6 text-center text-slate-400">Belum ada info kegiatan terpublikasi.</td></tr>
-                </tbody>
+              <tr class="bg-slate-50 dark:bg-slate-900/60 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
+                <th class="p-4 font-bold">Nama Kegiatan</th>
+                <th class="p-4 font-bold">Kategori</th>
+                <th class="p-4 font-bold">Jadwal & Lokasi</th>
+                <th class="p-4 font-bold">Tautan</th>
+                <th class="p-4 font-bold text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tabel-body-kurasi" class="divide-y divide-slate-100 dark:divide-slate-700/60 text-xs">
+              <tr><td colspan="5" class="p-6 text-center text-slate-400">Belum ada info kegiatan terpublikasi.</td></tr>
+            </tbody>
               </table>
             </div>
           </div>
@@ -491,7 +492,9 @@
 
         <div class="p-3.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700 rounded-lg space-y-1.5 text-xs">
           <div><span class="text-slate-500">Asal Kampus:</span> <span id="modal-kampus" class="font-semibold text-slate-800 dark:text-slate-200">-</span></div>
+          <div><span class="text-slate-500">Alamat Domisili:</span> <span id="modal-alamat" class="font-semibold text-slate-800 dark:text-slate-200">-</span></div>
           <div><span class="text-slate-500">WhatsApp & Jadwal:</span> <span id="modal-wa-digest" class="font-semibold text-slate-800 dark:text-slate-200">-</span></div>
+          <div><span class="text-slate-500">Terdaftar Sejak:</span> <span id="modal-created-at" class="font-semibold text-slate-800 dark:text-slate-200">-</span></div>
           <div><span class="text-slate-500">Ringkasan Data:</span> <span id="modal-aktivitas" class="font-semibold text-slate-800 dark:text-slate-200">-</span></div>
         </div>
 
