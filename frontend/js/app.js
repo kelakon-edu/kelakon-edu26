@@ -235,6 +235,7 @@ function tanganiDemoAPI(action, payload = {}) {
         alamat: 'Sleman, D.I. Yogyakarta',
         prodi: 'S1 Teknologi Pendidikan',
         fakultas: 'Fakultas Ilmu Pendidikan dan Psikologi',
+        provinsi: 'DI Yogyakarta',
         universitas: 'Universitas Negeri Yogyakarta',
         digestAktif: 'AKTIF',
         jamDigest: '07:00',
@@ -420,7 +421,7 @@ async function prosesHasilSso(respon) {
         document.getElementById('profil-alamat').value = profil.alamat || "";
         document.getElementById('profil-prodi').value = profil.prodi || "";
         document.getElementById('profil-fakultas').value = profil.fakultas || "";
-        document.getElementById('profil-universitas').value = profil.universitas || "";
+        await isiFormKampusProfil_(profil.provinsi || "", profil.universitas || "");
         if (document.getElementById('profil-digest-aktif')) {
           document.getElementById('profil-digest-aktif').value = profil.digestAktif || "AKTIF";
           document.getElementById('profil-jam-digest').value = profil.jamDigest || "07:00";
@@ -1814,6 +1815,7 @@ function tutupModalPamflet() {
     alamat: document.getElementById('profil-alamat').value,
     prodi: document.getElementById('profil-prodi').value,
     fakultas: document.getElementById('profil-fakultas').value,
+    provinsi: document.getElementById('profil-provinsi').value,
     universitas: document.getElementById('profil-universitas').value,
     digestAktif: document.getElementById('profil-digest-aktif').value,
     jamDigest: document.getElementById('profil-jam-digest').value,
@@ -2159,8 +2161,231 @@ function rapikanTeksRuangan_(ruang) {
     setTimeout(() => toast.remove(), 300);
   }, 3000);
 }
+let datasetKampusGlobal = null;
+let modeKampusManual = false;
+
+async function muatDatasetKampus_() {
+  if (datasetKampusGlobal) return datasetKampusGlobal;
+  try {
+    const res = await fetch('data/kampus-indonesia.json');
+    if (!res.ok) throw new Error('Dataset kampus tidak ditemukan.');
+    datasetKampusGlobal = await res.json();
+  } catch (err) {
+    console.warn('Gagal memuat dataset kampus:', err.message);
+    datasetKampusGlobal = {};
+  }
+
+  const selectProv = document.getElementById('profil-provinsi');
+  if (selectProv && selectProv.options.length <= 1) {
+    Object.keys(datasetKampusGlobal).forEach(prov => {
+      const opt = document.createElement('option');
+      opt.value = prov;
+      opt.textContent = prov;
+      selectProv.appendChild(opt);
+    });
+  }
+  return datasetKampusGlobal;
+}
+
+async function isiFormKampusProfil_(provinsiTersimpan, univTersimpan) {
+  const dataset = await muatDatasetKampus_();
+  const selectProv = document.getElementById('profil-provinsi');
+  const inputUniv = document.getElementById('profil-universitas');
+  const inputCari = document.getElementById('profil-cari-kampus');
+  const badge = document.getElementById('badge-kampus-terpilih');
+  const hintEl = document.getElementById('hint-provinsi-lama');
+
+  if (!selectProv || !inputUniv || !inputCari) return;
+
+  let provAktif = (provinsiTersimpan || '').trim();
+  const univAktif = (univTersimpan || '').trim();
+
+  if (hintEl) {
+    hintEl.classList.add('hidden');
+    hintEl.textContent = '';
+  }
+
+  // Deteksi provinsi otomatis bagi akun lama yang sudah mengisi nama resmi kampus
+  if (!provAktif && univAktif) {
+    for (const [prov, daftar] of Object.entries(dataset)) {
+      const cocok = (daftar || []).find(k => k.nama.toLowerCase() === univAktif.toLowerCase());
+      if (cocok) {
+        provAktif = prov;
+        if (hintEl) {
+          hintEl.textContent = 'Provinsi terdeteksi otomatis. Klik Simpan Data Profil untuk memperbarui.';
+          hintEl.classList.remove('hidden');
+        }
+        break;
+      }
+    }
+  }
+
+  selectProv.value = provAktif;
+  inputUniv.value = univAktif;
+
+  if (!provAktif) {
+    inputCari.disabled = true;
+    inputCari.value = '';
+    inputCari.placeholder = 'Pilih provinsi terlebih dahulu...';
+    if (badge) badge.classList.add('hidden');
+
+    if (univAktif) {
+      aktifkanInputKampusManual(true);
+      if (hintEl) {
+        hintEl.textContent = 'Silakan pilih provinsi asal kampus Anda di atas.';
+        hintEl.classList.remove('hidden');
+      }
+    } else {
+      kembaliKeDaftarKampus(true);
+    }
+    return;
+  }
+
+  const daftarKampus = dataset[provAktif] || [];
+  const cocokDiDaftar = daftarKampus.find(k => k.nama.toLowerCase() === univAktif.toLowerCase());
+
+  if (univAktif && !cocokDiDaftar) {
+    aktifkanInputKampusManual(true);
+  } else {
+    kembaliKeDaftarKampus(true);
+    inputCari.disabled = false;
+    inputCari.value = univAktif;
+    inputCari.placeholder = 'Cari nama kampus atau singkatan (misal: UNY)...';
+    if (badge) badge.classList.toggle('hidden', !univAktif);
+  }
+}
+
+function onPilihProvinsiProfil() {
+  const prov = document.getElementById('profil-provinsi').value;
+  const inputCari = document.getElementById('profil-cari-kampus');
+  const inputUniv = document.getElementById('profil-universitas');
+  const badge = document.getElementById('badge-kampus-terpilih');
+  const hintEl = document.getElementById('hint-provinsi-lama');
+
+  if (hintEl) hintEl.classList.add('hidden');
+  inputUniv.value = '';
+  if (badge) badge.classList.add('hidden');
+
+  if (!prov) {
+    inputCari.disabled = true;
+    inputCari.value = '';
+    inputCari.placeholder = 'Pilih provinsi terlebih dahulu...';
+    document.getElementById('dropdown-kampus-profil')?.classList.add('hidden');
+    return;
+  }
+
+  if (!modeKampusManual) {
+    inputCari.disabled = false;
+    inputCari.value = '';
+    inputCari.placeholder = 'Cari nama kampus atau singkatan (misal: UNY)...';
+    filterDaftarKampusProfil();
+    document.getElementById('dropdown-kampus-profil')?.classList.remove('hidden');
+    inputCari.focus();
+  }
+}
+
+function bukaDropdownKampusProfil() {
+  const prov = document.getElementById('profil-provinsi')?.value;
+  if (!prov || modeKampusManual) return;
+  filterDaftarKampusProfil();
+  document.getElementById('dropdown-kampus-profil')?.classList.remove('hidden');
+}
+
+function filterDaftarKampusProfil() {
+  const prov = document.getElementById('profil-provinsi')?.value;
+  const kata = (document.getElementById('profil-cari-kampus')?.value || '').toLowerCase().trim();
+  const listEl = document.getElementById('list-kampus-profil');
+  if (!listEl || !datasetKampusGlobal) return;
+
+  if (kata !== document.getElementById('profil-universitas').value.toLowerCase()) {
+    document.getElementById('profil-universitas').value = '';
+    document.getElementById('badge-kampus-terpilih')?.classList.add('hidden');
+  }
+
+  const semua = datasetKampusGlobal[prov] || [];
+  const hasil = !kata
+    ? semua
+    : semua.filter(k =>
+        k.nama.toLowerCase().includes(kata) ||
+        (k.singkatan && k.singkatan.toLowerCase().includes(kata))
+      );
+
+  if (hasil.length === 0) {
+    listEl.innerHTML = '<div class="p-3.5 text-slate-400 text-center">Kampus tidak ditemukan. Gunakan tombol tulis manual di bawah.</div>';
+    return;
+  }
+
+  const batas = hasil.slice(0, 60);
+  let html = batas.map(k => {
+    const namaAman = k.nama.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const ketSingkat = k.singkatan ? `<span class="ml-1.5 text-[10px] font-bold text-blue-600 dark:text-blue-400">(${k.singkatan})</span>` : '';
+    return `
+      <button type="button" onclick="pilihKampusDariDaftar('${namaAman}')" class="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition flex items-center justify-between">
+        <span>${k.nama}${ketSingkat}</span>
+      </button>
+    `;
+  }).join('');
+
+  if (hasil.length > 60) {
+    html += `<div class="px-3.5 py-2 text-[11px] text-slate-400 bg-slate-50 dark:bg-slate-900/60 text-center">Menampilkan 60 dari ${hasil.length} kampus — ketik kata kunci untuk mempersempit</div>`;
+  }
+  listEl.innerHTML = html;
+}
+
+function pilihKampusDariDaftar(namaResmi) {
+  document.getElementById('profil-cari-kampus').value = namaResmi;
+  document.getElementById('profil-universitas').value = namaResmi;
+  document.getElementById('badge-kampus-terpilih')?.classList.remove('hidden');
+  document.getElementById('dropdown-kampus-profil')?.classList.add('hidden');
+}
+
+function aktifkanInputKampusManual(tanpaReset = false) {
+  modeKampusManual = true;
+  document.getElementById('wadah-pilih-kampus-daftar')?.classList.add('hidden');
+  document.getElementById('dropdown-kampus-profil')?.classList.add('hidden');
+  document.getElementById('wadah-kampus-manual')?.classList.remove('hidden');
+
+  const inputUniv = document.getElementById('profil-universitas');
+  if (!tanpaReset && inputUniv) {
+    inputUniv.value = document.getElementById('profil-cari-kampus')?.value.trim() || '';
+    inputUniv.focus();
+  }
+}
+
+function kembaliKeDaftarKampus(tanpaReset = false) {
+  modeKampusManual = false;
+  document.getElementById('wadah-kampus-manual')?.classList.add('hidden');
+  document.getElementById('wadah-pilih-kampus-daftar')?.classList.remove('hidden');
+
+  const prov = document.getElementById('profil-provinsi')?.value;
+  const inputCari = document.getElementById('profil-cari-kampus');
+  if (inputCari) {
+    inputCari.disabled = !prov;
+    inputCari.placeholder = prov ? 'Cari nama kampus atau singkatan (misal: UNY)...' : 'Pilih provinsi terlebih dahulu...';
+    if (!tanpaReset) {
+      inputCari.value = '';
+      document.getElementById('profil-universitas').value = '';
+      document.getElementById('badge-kampus-terpilih')?.classList.add('hidden');
+      if (prov) {
+        filterDaftarKampusProfil();
+        document.getElementById('dropdown-kampus-profil')?.classList.remove('hidden');
+        inputCari.focus();
+      }
+    }
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const wadah = document.getElementById('wadah-pilih-kampus-daftar');
+  const dropdown = document.getElementById('dropdown-kampus-profil');
+  if (wadah && dropdown && !wadah.contains(e.target)) {
+    dropdown.classList.add('hidden');
+  }
+});
+
 async function muatUlangDataProfil() {
   try {
+    await muatDatasetKampus_();
     const res = await callGatewayAPI('getProfilUserAktif');
     const dataProfil = res.data || res;
 
@@ -2171,16 +2396,12 @@ async function muatUlangDataProfil() {
       document.getElementById('profil-alamat').value = dataProfil.alamat || '';
       document.getElementById('profil-prodi').value = dataProfil.prodi || '';
       document.getElementById('profil-fakultas').value = dataProfil.fakultas || '';
-      document.getElementById('profil-universitas').value = dataProfil.universitas || '';
+      await isiFormKampusProfil_(dataProfil.provinsi || '', dataProfil.universitas || '');
     }
   } catch (err) {
     console.error('Gagal memuat profil:', err.message);
   }
 }
-// Pastikan fungsi ini dipanggil otomatis saat halaman selesai dimuat (refresh)
-document.addEventListener("DOMContentLoaded", function() {
-  //muatUlangDataProfil();
-});
 // =========================================================================
 // MODUL DIGITAL WELLBEING & SDG 3 (BURNOUT METER, POMODORO, STRESS CHECK-IN)
 // =========================================================================
