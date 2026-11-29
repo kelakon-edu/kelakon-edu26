@@ -138,6 +138,10 @@ async function tanganiLayananV2(action, payload = {}) {
       };
 
       await fbDb.collection('users').doc(uid).set(dataUser);
+      await fbDb.collection('publik').doc('sebaran').set({
+     totalUser: firebase.firestore.FieldValue.increment(1),
+     updatedAt: new Date().toISOString()
+   }, { merge: true }).catch(() => {});
       return { status: 'AKTIF', nama: nama, userData: dataUser };
     }
 
@@ -153,24 +157,40 @@ async function tanganiLayananV2(action, payload = {}) {
     }
 
     case 'simpanProfilData': {
-      const p = args[0] || {};
-      const uid = p.uid || currentUserId;
-      const updateObj = {
-        nama: p.nama || '',
-        noWa: p.noWa || '',
-        alamat: p.alamat || '',
-        prodi: p.prodi || '',
-        fakultas: p.fakultas || '',
-        provinsi: p.provinsi || '',
-        universitas: p.universitas || '',
-        digestAktif: p.digestAktif || 'AKTIF',
-        jamDigest: p.jamDigest || '07:00',
-        quietHours: p.quietHours || '21:00 - 06:00'
-      };
-      if (p.pinBaru) updateObj.pin = String(p.pinBaru);
-      await fbDb.collection('users').doc(uid).update(updateObj);
-      return { sukses: true, pesan: 'Data profil berhasil disimpan.' };
-    }
+   const p = args[0] || {};
+   const uid = p.uid || currentUserId;
+   const prevSnap = await fbDb.collection('users').doc(uid).get();
+   const prevProv = prevSnap.exists ? (prevSnap.data().provinsi || '').trim() : '';
+   const newProv = (p.provinsi || '').trim();
+
+   const updateObj = {
+     nama: p.nama || '',
+     noWa: p.noWa || '',
+     alamat: p.alamat || '',
+     prodi: p.prodi || '',
+     fakultas: p.fakultas || '',
+     provinsi: newProv,
+     universitas: p.universitas || '',
+     digestAktif: p.digestAktif || 'AKTIF',
+     jamDigest: p.jamDigest || '07:00',
+     quietHours: p.quietHours || '21:00 - 06:00'
+   };
+   if (p.pinBaru) updateObj.pin = String(p.pinBaru);
+   await fbDb.collection('users').doc(uid).update(updateObj);
+
+   if (newProv && newProv !== prevProv) {
+     const updateSebaran = {
+       provinsi: { [newProv]: firebase.firestore.FieldValue.increment(1) },
+       updatedAt: new Date().toISOString()
+     };
+     if (prevProv) {
+       updateSebaran.provinsi[prevProv] = firebase.firestore.FieldValue.increment(-1);
+     }
+     await fbDb.collection('publik').doc('sebaran').set(updateSebaran, { merge: true }).catch(() => {});
+   }
+
+   return { sukses: true, pesan: 'Data profil berhasil disimpan.' };
+ }
 
     // 3. MATA KULIAH & JADWAL
     case 'getMatkulData': {

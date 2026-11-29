@@ -95,6 +95,7 @@ function kembaliKeLanding() {
   }
   if (landing) landing.classList.remove('hidden');
   if (wrapper) wrapper.classList.add('hidden');
+  muatPetaDanVideoLanding();
 }
 
 function bukaWorkspaceUtama() {
@@ -2682,4 +2683,230 @@ function muatMoodHarian() {
   if (!tersimpan) return;
   const tombol = Array.from(document.querySelectorAll('.mood-btn')).find(b => b.textContent.includes(tersimpan === 'Kewalahan' ? 'Padat' : tersimpan));
   pilihMoodHarian(tersimpan, tombol);
+}
+// =========================================================================
+// MODUL LANDING PAGE: PETA SEBARAN 38 PROVINSI & PEMUTAR VIDEO YOUTUBE
+// =========================================================================
+// Nanti jika video YouTube sudah diunggah, cukup tempel link atau ID videonya di sini:
+const LANDING_YOUTUBE_URL = '';
+
+let sebaranPublikCache = { totalUser: 0, totalKampus: 0, provinsi: {} };
+let provinsiDipilihLanding = '';
+
+const PETA_38_PROVINSI_LANDING = [
+  { nama: 'Aceh', kode: 'ACE', lx: 52, ly: 55, d: 'M 28,28 L 76,42 L 66,76 L 34,62 Z' },
+  { nama: 'Sumatera Utara', kode: 'SUMUT', lx: 92, ly: 77, d: 'M 76,42 L 122,74 L 104,108 L 66,76 Z' },
+  { nama: 'Sumatera Barat', kode: 'SUMBAR', lx: 96, ly: 124, d: 'M 66,76 L 104,108 L 126,144 L 92,152 Z' },
+  { nama: 'Riau', kode: 'RIAU', lx: 138, ly: 106, d: 'M 122,74 L 168,96 L 154,136 L 104,108 Z' },
+  { nama: 'Kepulauan Riau', kode: 'KEPRI', lx: 202, ly: 93, d: 'M 182,76 L 222,76 L 222,104 L 182,104 Z' },
+  { nama: 'Jambi', kode: 'JAMBI', lx: 138, ly: 142, d: 'M 104,108 L 154,136 L 166,166 L 126,144 Z' },
+  { nama: 'Bengkulu', kode: 'BKL', lx: 124, ly: 178, d: 'M 92,152 L 126,144 L 154,196 L 130,206 Z' },
+  { nama: 'Sumatera Selatan', kode: 'SUMSEL', lx: 164, ly: 176, d: 'M 126,144 L 166,166 L 204,194 L 154,196 Z' },
+  { nama: 'Kepulauan Bangka Belitung', kode: 'BABEL', lx: 232, ly: 169, d: 'M 212,152 L 252,152 L 252,180 L 212,180 Z' },
+  { nama: 'Lampung', kode: 'LPG', lx: 186, ly: 217, d: 'M 154,196 L 204,194 L 214,234 L 172,234 Z' },
+  { nama: 'Banten', kode: 'BTN', lx: 239, ly: 274, d: 'M 224,254 L 254,254 L 254,288 L 224,288 Z' },
+  { nama: 'DKI Jakarta', kode: 'DKI', lx: 272, ly: 258, d: 'M 256,244 L 288,244 L 288,266 L 256,266 Z' },
+  { nama: 'Jawa Barat', kode: 'JABAR', lx: 284, ly: 283, d: 'M 256,268 L 312,268 L 312,292 L 256,292 Z' },
+  { nama: 'Jawa Tengah', kode: 'JATENG', lx: 343, ly: 271, d: 'M 314,256 L 372,256 L 372,280 L 314,280 Z' },
+  { nama: 'DI Yogyakarta', kode: 'DIY', lx: 350, ly: 296, d: 'M 332,282 L 368,282 L 368,304 L 332,304 Z' },
+  { nama: 'Jawa Timur', kode: 'JATIM', lx: 409, ly: 277, d: 'M 374,256 L 444,256 L 444,292 L 374,292 Z' },
+  { nama: 'Bali', kode: 'BALI', lx: 469, ly: 287, d: 'M 452,272 L 486,272 L 486,296 L 452,296 Z' },
+  { nama: 'Nusa Tenggara Barat', kode: 'NTB', lx: 517, ly: 289, d: 'M 492,274 L 542,274 L 542,298 L 492,298 Z' },
+  { nama: 'Nusa Tenggara Timur', kode: 'NTT', lx: 582, ly: 293, d: 'M 548,276 L 616,276 L 616,304 L 548,304 Z' },
+  { nama: 'Kalimantan Barat', kode: 'KALBAR', lx: 327, ly: 155, d: 'M 298,118 L 356,118 L 356,186 L 298,186 Z' },
+  { nama: 'Kalimantan Tengah', kode: 'KALTENG', lx: 386, ly: 174, d: 'M 358,136 L 414,136 L 414,206 L 358,206 Z' },
+  { nama: 'Kalimantan Selatan', kode: 'KALSEL', lx: 436, ly: 193, d: 'M 416,166 L 456,166 L 456,214 L 416,214 Z' },
+  { nama: 'Kalimantan Timur', kode: 'KALTIM', lx: 446, ly: 137, d: 'M 416,104 L 476,104 L 476,164 L 416,164 Z' },
+  { nama: 'Kalimantan Utara', kode: 'KALTARA', lx: 444, ly: 86, d: 'M 416,64 L 472,64 L 472,102 L 416,102 Z' },
+  { nama: 'Sulawesi Utara', kode: 'SULUT', lx: 600, ly: 107, d: 'M 576,92 L 624,92 L 624,116 L 576,116 Z' },
+  { nama: 'Gorontalo', kode: 'GTO', lx: 554, ly: 113, d: 'M 534,98 L 574,98 L 574,122 L 534,122 Z' },
+  { nama: 'Sulawesi Tengah', kode: 'SULTENG', lx: 555, ly: 147, d: 'M 526,124 L 584,124 L 584,164 L 526,164 Z' },
+  { nama: 'Sulawesi Barat', kode: 'SULBAR', lx: 517, ly: 178, d: 'M 502,156 L 532,156 L 532,194 L 502,194 Z' },
+  { nama: 'Sulawesi Selatan', kode: 'SULSEL', lx: 535, ly: 222, d: 'M 514,196 L 556,196 L 556,242 L 514,242 Z' },
+  { nama: 'Sulawesi Tenggara', kode: 'SULTRA', lx: 581, ly: 203, d: 'M 560,174 L 602,174 L 602,226 L 560,226 Z' },
+  { nama: 'Maluku Utara', kode: 'MALUT', lx: 667, ly: 132, d: 'M 642,110 L 692,110 L 692,148 L 642,148 Z' },
+  { nama: 'Maluku', kode: 'MALUKU', lx: 668, ly: 200, d: 'M 638,176 L 698,176 L 698,218 L 638,218 Z' },
+  { nama: 'Papua Barat Daya', kode: 'PBD', lx: 740, ly: 153, d: 'M 716,132 L 764,132 L 764,168 L 716,168 Z' },
+  { nama: 'Papua Barat', kode: 'PAPBAR', lx: 768, ly: 190, d: 'M 744,170 L 792,170 L 792,204 L 744,204 Z' },
+  { nama: 'Papua Tengah', kode: 'PAPTENG', lx: 818, ly: 198, d: 'M 794,174 L 842,174 L 842,216 L 794,216 Z' },
+  { nama: 'Papua', kode: 'PAPUA', lx: 839, ly: 158, d: 'M 812,138 L 866,138 L 866,172 L 812,172 Z' },
+  { nama: 'Papua Pegunungan', kode: 'PAPPEG', lx: 870, ly: 198, d: 'M 844,174 L 896,174 L 896,216 L 844,216 Z' },
+  { nama: 'Papua Selatan', kode: 'PAPSEL', lx: 859, ly: 249, d: 'M 824,218 L 894,218 L 894,274 L 824,274 Z' }
+];
+
+function ekstrakIdYoutubeLanding_(raw) {
+  const teks = String(raw || '').trim();
+  if (!teks) return '';
+  const m = teks.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([a-zA-Z0-9_-]{11})/);
+  if (m && m[1]) return m[1];
+  if (/^[a-zA-Z0-9_-]{11}$/.test(teks)) return teks;
+  return '';
+}
+
+function inisialisasiVideoLanding_() {
+  const videoId = ekstrakIdYoutubeLanding_(LANDING_YOUTUBE_URL);
+  if (!videoId) return;
+
+  const badge = document.getElementById('badge-status-video');
+  const frame = document.getElementById('landing-video-frame');
+  if (badge) {
+    badge.textContent = 'Video Panduan Tersedia';
+    badge.className = 'px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/50';
+  }
+  if (frame) {
+    frame.className = 'relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-900 border border-slate-700/70 group cursor-pointer';
+    frame.onclick = () => putarVideoYoutubeLanding_(videoId);
+    frame.innerHTML = `
+      <img src="https://i.ytimg.com/vi/${videoId}/hqdefault.jpg" alt="Preview Video Kelakon.edu" class="w-full h-full object-cover opacity-85 group-hover:scale-105 transition duration-500">
+      <div class="absolute inset-0 bg-slate-950/35 group-hover:bg-slate-950/20 transition flex flex-col items-center justify-center p-4">
+        <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-red-600 group-hover:bg-red-500 text-white flex items-center justify-center shadow-2xl group-hover:scale-110 transition">
+          <svg class="w-8 h-8 sm:w-9 sm:h-9 ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        </div>
+        <span class="mt-3 px-3.5 py-1 rounded-full bg-slate-900/80 text-white text-xs font-bold backdrop-blur-sm">Putar Video Pengenalan Fitur</span>
+      </div>
+    `;
+  }
+}
+
+function putarVideoYoutubeLanding_(videoId) {
+  const frame = document.getElementById('landing-video-frame');
+  if (!frame || !videoId) return;
+  frame.onclick = null;
+  frame.className = 'relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-slate-700/70';
+  frame.innerHTML = `
+    <iframe class="absolute inset-0 w-full h-full border-0"
+      src="https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0"
+      title="Video Pengenalan Kelakon.edu"
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+      allowfullscreen>
+    </iframe>
+  `;
+}
+
+function warnaWilayahPetaLanding_(jumlah, isSelected, isDark) {
+  if (isSelected) return isDark ? '#f59e0b' : '#d97706';
+  if (jumlah <= 0) return isDark ? '#334155' : '#e2e8f0';
+  if (jumlah <= 2) return isDark ? '#1e3a8a' : '#bfdbfe';
+  if (jumlah <= 10) return isDark ? '#1d4ed8' : '#60a5fa';
+  return isDark ? '#3b82f6' : '#2563eb';
+}
+
+function renderPetaLanding_() {
+  const isDark = document.documentElement.classList.contains('dark');
+  const provMap = sebaranPublikCache.provinsi || {};
+  const entriAktif = Object.entries(provMap)
+    .filter(([, jml]) => Number(jml) > 0)
+    .sort((a, b) => Number(b[1]) - Number(a[1]));
+
+  const elUser = document.getElementById('landing-stat-user');
+  const elKampus = document.getElementById('landing-stat-kampus');
+  const elProv = document.getElementById('landing-stat-provinsi');
+
+  if (elUser) elUser.textContent = Number(sebaranPublikCache.totalUser || 0);
+  if (elKampus) elKampus.textContent = Number(sebaranPublikCache.totalKampus || 0);
+  if (elProv) elProv.textContent = `${entriAktif.length} / 38`;
+
+  const petaContainer = document.getElementById('landing-peta-container');
+  if (petaContainer) {
+    const strokeCol = isDark ? '#0f172a' : '#ffffff';
+    const shapes = PETA_38_PROVINSI_LANDING.map(p => {
+      const jml = Number(provMap[p.nama] || 0);
+      const isSelected = provinsiDipilihLanding === p.nama;
+      const fill = warnaWilayahPetaLanding_(jml, isSelected, isDark);
+      const textFill = (isSelected || jml >= 3) ? '#ffffff' : (isDark ? '#cbd5e1' : '#334155');
+      const namaAman = p.nama.replace(/'/g, "\\'");
+
+      return `
+        <g class="cursor-pointer transition-opacity hover:opacity-85"
+           onclick="klikProvinsiLanding('${namaAman}')"
+           onmousemove="tampilkanTooltipLanding_(event, '${namaAman}', ${jml})"
+           onmouseleave="sembunyikanTooltipLanding_()">
+          <path d="${p.d}" fill="${fill}" stroke="${strokeCol}" stroke-width="1.5" stroke-linejoin="round"></path>
+          <text x="${p.lx}" y="${p.ly}" text-anchor="middle" font-size="7.5" font-weight="700" fill="${textFill}" pointer-events="none">${p.kode}</text>
+        </g>
+      `;
+    }).join('');
+
+    petaContainer.innerHTML = `
+      <svg viewBox="0 0 920 325" class="w-full h-auto select-none" role="img" aria-label="Peta Sebaran Pengguna Kelakon.edu di 38 Provinsi">
+        ${shapes}
+      </svg>
+    `;
+  }
+
+  const topContainer = document.getElementById('landing-top-provinsi');
+  if (topContainer) {
+    if (entriAktif.length === 0) {
+      topContainer.innerHTML = '<span class="text-xs text-slate-400">Menunggu pembaruan data sebaran wilayah.</span>';
+    } else {
+      const labelAwal = '<span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 mr-1">Wilayah Aktif:</span>';
+      const chips = entriAktif.slice(0, 8).map(([namaProv, jml]) => {
+        const namaAman = namaProv.replace(/'/g, "\\'");
+        const aktif = provinsiDipilihLanding === namaProv;
+        const cls = aktif
+          ? 'bg-amber-500 text-white border-amber-500'
+          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-blue-400';
+        return `
+          <button type="button" onclick="klikProvinsiLanding('${namaAman}')" class="px-3 py-1 rounded-full text-xs font-semibold border ${cls} transition">
+            ${namaProv} (${jml})
+          </button>
+        `;
+      }).join('');
+      topContainer.innerHTML = labelAwal + chips;
+    }
+  }
+}
+
+function klikProvinsiLanding(namaProv) {
+  provinsiDipilihLanding = (provinsiDipilihLanding === namaProv) ? '' : namaProv;
+  const infoEl = document.getElementById('landing-info-provinsi');
+  const provMap = sebaranPublikCache.provinsi || {};
+
+  if (infoEl) {
+    if (!provinsiDipilihLanding) {
+      infoEl.textContent = 'Klik salah satu wilayah provinsi untuk melihat jumlah mahasiswa terdaftar.';
+    } else {
+      const jml = Number(provMap[provinsiDipilihLanding] || 0);
+      infoEl.innerHTML = jml > 0
+        ? `<span class="text-blue-600 dark:text-blue-400">${provinsiDipilihLanding}:</span> ${jml} Mahasiswa Terdaftar`
+        : `<span class="text-amber-600 dark:text-amber-400">${provinsiDipilihLanding}:</span> Belum ada mahasiswa terdaftar — jadilah pengguna pertama dari provinsi ini!`;
+    }
+  }
+  renderPetaLanding_();
+}
+
+function tampilkanTooltipLanding_(e, namaProv, jumlah) {
+  const tip = document.getElementById('landing-tooltip-peta');
+  if (!tip) return;
+  tip.textContent = jumlah > 0 ? `${namaProv}: ${jumlah} Mahasiswa` : `${namaProv}: Belum ada pengguna`;
+  tip.style.left = (e.clientX + 12) + 'px';
+  tip.style.top = (e.clientY - 28) + 'px';
+  tip.classList.remove('hidden');
+}
+
+function sembunyikanTooltipLanding_() {
+  const tip = document.getElementById('landing-tooltip-peta');
+  if (tip) tip.classList.add('hidden');
+}
+
+async function muatPetaDanVideoLanding() {
+  inisialisasiVideoLanding_();
+  renderPetaLanding_();
+
+  try {
+    if (typeof fbDb !== 'undefined' && fbDb) {
+      const doc = await fbDb.collection('publik').doc('sebaran').get();
+      if (doc.exists) {
+        const d = doc.data();
+        sebaranPublikCache = {
+          totalUser: Number(d.totalUser || 0),
+          totalKampus: Number(d.totalKampus || 0),
+          provinsi: d.provinsi || {}
+        };
+        renderPetaLanding_();
+      }
+    }
+  } catch (err) {
+    console.warn('Info peta publik landing:', err.message);
+  }
 }

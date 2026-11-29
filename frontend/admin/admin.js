@@ -443,6 +443,7 @@ function warnaWilayahPeta_(jumlah, isSelected, isDark) {
 function renderPetaDanSebaranGeografis_() {
   const isDark = document.documentElement.classList.contains('dark');
   const hitungProv = {};
+  const unikKampus = new Set();
   let belumDiatur = 0;
 
   dataGlobalUser.forEach(u => {
@@ -451,7 +452,20 @@ function renderPetaDanSebaranGeografis_() {
     } else {
       belumDiatur++;
     }
+    if (u.universitas && u.universitas !== 'Belum diisi') {
+      unikKampus.add(u.universitas.toLowerCase().trim());
+    }
   });
+
+  // Perbarui dokumen rekap publik untuk peta Landing Page
+  if (fbDb && !provinsiTerpilihAdmin) {
+    fbDb.collection('publik').doc('sebaran').set({
+      totalUser: dataGlobalUser.length,
+      totalKampus: unikKampus.size,
+      provinsi: hitungProv,
+      updatedAt: new Date().toISOString()
+    }).catch(e => console.warn('Info sync sebaran publik:', e.message));
+  }
 
   const entriProvTerisi = Object.entries(hitungProv).sort((a, b) => b[1] - a[1]);
   const elTerjangkau = document.getElementById('stat-provinsi-terjangkau');
