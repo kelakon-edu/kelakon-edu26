@@ -2291,48 +2291,112 @@ function bukaDropdownKampusProfil() {
   document.getElementById('dropdown-kampus-profil')?.classList.remove('hidden');
 }
 
-function filterDaftarKampusProfil() {
+function normalisasiTeksCari_(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/['’.,\-()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cocokKampusCerdas_(kampusObj, kataKunci) {
+  if (!kataKunci) return true;
+  const namaBersih = normalisasiTeksCari_(kampusObj.nama);
+  const singkatBersih = normalisasiTeksCari_(kampusObj.singkatan);
+  const queryBersih = normalisasiTeksCari_(kataKunci);
+
+  // 1. Kecocokan langsung pada nama atau singkatan tersimpan
+  if (namaBersih.includes(queryBersih) || (singkatBersih && singkatBersih.includes(queryBersih))) {
+    return true;
+  }
+
+  // 2. Kecocokan multi-kata dengan urutan bebas (misal: "muhammadiyah yogya")
+  const tokens = queryBersih.split(' ');
+  if (tokens.length > 1 && tokens.every(t => namaBersih.includes(t))) {
+    return true;
+  }
+
+  // 3. Akronim otomatis dari huruf awal tiap kata (misal: "ury" -> Universitas Respati Yogyakarta)
+  const kataNama = namaBersih.split(' ').filter(w => w && !['dan', 'di', 'of', 'the'].includes(w));
+  const akronim = kataNama.map(w => w[0]).join('');
+  if (queryBersih.length >= 2 && akronim.includes(queryBersih)) {
+    return true;
+  }
+
+  return false;
+}
+
+function filterDaftarKampusProfil(cariSemuaProvinsi = false) {
   const prov = document.getElementById('profil-provinsi')?.value;
-  const kata = (document.getElementById('profil-cari-kampus')?.value || '').toLowerCase().trim();
+  const kata = (document.getElementById('profil-cari-kampus')?.value || '').trim();
   const listEl = document.getElementById('list-kampus-profil');
   if (!listEl || !datasetKampusGlobal) return;
 
-  if (kata !== document.getElementById('profil-universitas').value.toLowerCase()) {
+  if (kata.toLowerCase() !== document.getElementById('profil-universitas').value.toLowerCase()) {
     document.getElementById('profil-universitas').value = '';
     document.getElementById('badge-kampus-terpilih')?.classList.add('hidden');
   }
 
-  const semua = datasetKampusGlobal[prov] || [];
-  const hasil = !kata
-    ? semua
-    : semua.filter(k =>
-        k.nama.toLowerCase().includes(kata) ||
-        (k.singkatan && k.singkatan.toLowerCase().includes(kata))
-      );
+  let hasil = [];
+  if (cariSemuaProvinsi && kata) {
+    Object.entries(datasetKampusGlobal).forEach(([namaProv, daftar]) => {
+      (daftar || []).forEach(k => {
+        if (cocokKampusCerdas_(k, kata)) {
+          hasil.push({ ...k, _provinsi: namaProv });
+        }
+      });
+    });
+  } else {
+    const semua = datasetKampusGlobal[prov] || [];
+    hasil = !kata ? semua : semua.filter(k => cocokKampusCerdas_(k, kata));
+  }
 
   if (hasil.length === 0) {
-    listEl.innerHTML = '<div class="p-3.5 text-slate-400 text-center">Kampus tidak ditemukan. Gunakan tombol tulis manual di bawah.</div>';
+    const tombolLintasProv = (!cariSemuaProvinsi && kata.length >= 2)
+      ? `<button type="button" onclick="filterDaftarKampusProfil(true)" class="mt-2 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 text-[11px] font-bold rounded-lg transition">
+           Cari "${kata.replace(/</g, '&lt;')}" di semua provinsi
+         </button>`
+      : '';
+    listEl.innerHTML = `
+      <div class="p-3.5 text-slate-400 text-center">
+        <div>Kampus tidak ditemukan${cariSemuaProvinsi ? ' di seluruh provinsi' : ' di provinsi ini'}.</div>
+        ${tombolLintasProv}
+      </div>`;
     return;
   }
 
   const batas = hasil.slice(0, 60);
   let html = batas.map(k => {
     const namaAman = k.nama.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const provAman = (k._provinsi || prov || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     const ketSingkat = k.singkatan ? `<span class="ml-1.5 text-[10px] font-bold text-blue-600 dark:text-blue-400">(${k.singkatan})</span>` : '';
+    const labelProv = k._provinsi ? `<span class="block text-[10px] text-slate-400 mt-0.5">Provinsi: ${k._provinsi}</span>` : '';
     return `
-      <button type="button" onclick="pilihKampusDariDaftar('${namaAman}')" class="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition flex items-center justify-between">
-        <span>${k.nama}${ketSingkat}</span>
+      <button type="button" onclick="pilihKampusDariDaftar('${namaAman}', '${provAman}')" class="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition block">
+        <div>${k.nama}${ketSingkat}</div>
+        ${labelProv}
       </button>
     `;
   }).join('');
 
   if (hasil.length > 60) {
     html += `<div class="px-3.5 py-2 text-[11px] text-slate-400 bg-slate-50 dark:bg-slate-900/60 text-center">Menampilkan 60 dari ${hasil.length} kampus — ketik kata kunci untuk mempersempit</div>`;
+  } else if (!cariSemuaProvinsi && kata.length >= 2) {
+    html += `
+      <button type="button" onclick="filterDaftarKampusProfil(true)" class="w-full px-3.5 py-2 text-[11px] text-slate-500 hover:text-blue-600 bg-slate-50/70 dark:bg-slate-900/40 text-center transition">
+        Belum ketemu? Cari "${kata.replace(/</g, '&lt;')}" di semua provinsi →
+      </button>`;
   }
   listEl.innerHTML = html;
 }
 
-function pilihKampusDariDaftar(namaResmi) {
+function pilihKampusDariDaftar(namaResmi, provTerpilih = '') {
+  if (provTerpilih) {
+    const selectProv = document.getElementById('profil-provinsi');
+    if (selectProv && selectProv.value !== provTerpilih) {
+      selectProv.value = provTerpilih;
+    }
+  }
   document.getElementById('profil-cari-kampus').value = namaResmi;
   document.getElementById('profil-universitas').value = namaResmi;
   document.getElementById('badge-kampus-terpilih')?.classList.remove('hidden');

@@ -204,22 +204,78 @@
             </div>
           </div>
 
-          <!-- Distribusi Jam & Sebaran Kampus -->
+          <!-- Peta Sebaran Indonesia 38 Provinsi -->
+          <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 class="text-sm font-bold text-slate-800 dark:text-white">Peta Sebaran Pengguna Indonesia (38 Provinsi)</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Klik wilayah provinsi pada peta atau daftar di bawah untuk memfilter rincian perguruan tinggi.</p>
+              </div>
+              <!-- Legenda Warna -->
+              <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-200 dark:bg-slate-700 inline-block"></span>0</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-blue-200 dark:bg-blue-900/70 inline-block"></span>1–2</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-blue-400 dark:bg-blue-700 inline-block"></span>3–10</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-blue-600 dark:bg-blue-500 inline-block"></span>&gt;10 mhs</span>
+              </div>
+            </div>
+
+            <!-- Statistik Ringkas Geografis -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4 text-xs">
+              <div class="px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700 flex justify-between items-center">
+                <span class="text-slate-500 dark:text-slate-400">Provinsi Terjangkau</span>
+                <span id="stat-provinsi-terjangkau" class="font-bold text-slate-800 dark:text-white">0 / 38</span>
+              </div>
+              <div class="px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700 flex justify-between items-center">
+                <span class="text-slate-500 dark:text-slate-400">Provinsi Terbanyak</span>
+                <span id="stat-provinsi-terbanyak" class="font-bold text-blue-600 dark:text-blue-400 truncate max-w-[160px]">-</span>
+              </div>
+              <div class="px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700 flex justify-between items-center">
+                <span class="text-slate-500 dark:text-slate-400">Provinsi Belum Diatur</span>
+                <span id="stat-provinsi-kosong" class="font-bold text-amber-600 dark:text-amber-400">0 akun</span>
+              </div>
+            </div>
+
+            <!-- Kanvas SVG Peta Indonesia -->
+            <div class="relative w-full overflow-x-auto bg-slate-50/80 dark:bg-slate-900/70 rounded-xl border border-slate-200/80 dark:border-slate-700 p-3">
+              <div id="peta-indonesia-container" class="min-w-[680px]"></div>
+              <div id="tooltip-peta-indo" class="hidden fixed z-50 pointer-events-none px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold shadow-lg"></div>
+            </div>
+          </div>
+
+          <!-- Rincian Per Provinsi & Per Universitas -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700">
-              <h3 class="text-sm font-bold text-slate-800 dark:text-white mb-1">Jadwal Pengiriman Ringkasan WhatsApp</h3>
-              <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Pilihan jam kirim harian yang diatur pengguna di halaman Profil.</p>
-              <div id="distribusi-jam-container" class="space-y-3.5">
-                <div class="text-xs text-slate-400">Memuat jadwal pengiriman...</div>
+              <div class="flex items-center justify-between mb-1">
+                <h3 class="text-sm font-bold text-slate-800 dark:text-white">Sebaran Pengguna per Provinsi</h3>
+                <button type="button" id="btn-reset-filter-prov" onclick="pilihFilterProvinsiAdmin('')" class="hidden text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline">
+                  Tampilkan Semua
+                </button>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Klik nama provinsi untuk menyaring daftar universitas di sebelahnya.</p>
+              <div id="sebaran-provinsi-container" class="space-y-2 max-h-72 overflow-y-auto">
+                <div class="text-xs text-slate-400">Memuat data provinsi...</div>
               </div>
             </div>
 
             <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700">
-              <h3 class="text-sm font-bold text-slate-800 dark:text-white mb-1">Sebaran Asal Universitas</h3>
-              <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Daftar institusi asal mahasiswa yang terdaftar di Kelakon.edu.</p>
-              <div id="sebaran-univ-container" class="space-y-2 max-h-64 overflow-y-auto">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <h3 id="judul-sebaran-univ" class="text-sm font-bold text-slate-800 dark:text-white">Sebaran Asal Universitas</h3>
+                <span id="badge-filter-univ" class="hidden px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 text-[10px] font-bold">Semua Provinsi</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Jumlah mahasiswa terdaftar berdasarkan perguruan tinggi baku.</p>
+              <div id="sebaran-univ-container" class="space-y-2 max-h-72 overflow-y-auto">
                 <div class="text-xs text-slate-400">Memuat data institusi...</div>
               </div>
+            </div>
+          </div>
+
+          <!-- Distribusi Jam Pengiriman WhatsApp -->
+          <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700">
+            <h3 class="text-sm font-bold text-slate-800 dark:text-white mb-1">Jadwal Pengiriman Ringkasan WhatsApp</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Pilihan jam kirim harian yang diatur pengguna di halaman Profil.</p>
+            <div id="distribusi-jam-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+              <div class="text-xs text-slate-400">Memuat jadwal pengiriman...</div>
             </div>
           </div>
         </div>
@@ -491,6 +547,7 @@
         </div>
 
         <div class="p-3.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700 rounded-lg space-y-1.5 text-xs">
+          <div><span class="text-slate-500">Provinsi:</span> <span id="modal-provinsi" class="font-semibold text-slate-800 dark:text-slate-200">-</span></div>
           <div><span class="text-slate-500">Asal Kampus:</span> <span id="modal-kampus" class="font-semibold text-slate-800 dark:text-slate-200">-</span></div>
           <div><span class="text-slate-500">Alamat Domisili:</span> <span id="modal-alamat" class="font-semibold text-slate-800 dark:text-slate-200">-</span></div>
           <div><span class="text-slate-500">WhatsApp & Jadwal:</span> <span id="modal-wa-digest" class="font-semibold text-slate-800 dark:text-slate-200">-</span></div>
