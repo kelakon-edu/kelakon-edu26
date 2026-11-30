@@ -316,10 +316,16 @@ async function tanganiLayananV2(action, payload = {}) {
 
     // 5. PENUNJANG KULIAH (EVENTS)
     case 'getEventData': {
-      const uid = args[0] || currentUserId;
-      const snap = await fbDb.collection('events').where('userId', '==', uid).get();
-      return snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    }
+   const uid = args[0] || currentUserId;
+   const [userSnap, globalSnap] = await Promise.all([
+     fbDb.collection('events').where('userId', '==', uid).get(),
+     fbDb.collection('events').where('userId', '==', 'GLOBAL').get()
+   ]);
+   const gabungan = new Map();
+   globalSnap.docs.forEach(doc => gabungan.set(doc.id, { id: doc.id, isGlobal: true, ...doc.data() }));
+   userSnap.docs.forEach(doc => gabungan.set(doc.id, { id: doc.id, ...doc.data() }));
+   return Array.from(gabungan.values());
+ }
 
     case 'uploadEvent': {
       const ev = args[0];
@@ -532,28 +538,62 @@ async function tanganiLayananV2(action, payload = {}) {
     }
 
     case 'sinkronKeGoogleCalendar': {
-      const uid = args[0] || currentUserId;
-      const tkSnap = await fbDb.collection('tasks').where('userId', '==', uid).get();
-      for (const doc of tkSnap.docs) {
-        const t = doc.data();
-        if (!t.deadline || t.status === 'Selesai' || t.syncedCalendar) continue;
-        const tgl = t.deadline.split('T')[0];
-        await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
-          method: 'POST',
-          headers: {
-            Authorization: 'Bearer ' + googleAccessToken,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            summary: `[Kelakon.edu] ${t.nama} (${t.matkul})`,
-            start: { date: tgl },
-            end: { date: tgl }
-          })
-        });
-        await doc.ref.update({ syncedCalendar: true });
-      }
-      return 'Sinkronisasi ke Google Calendar selesai!';
-    }
+   const uid = args[0] || currentUserId;
+   const [tkSnap, evSnap, klSnap] = await Promise.all([
+     fbDb.collection('tasks').where('userId', '==', uid).get(),
+     fbDb.collection('events').where('userId', '==', uid).get(),
+     fbDb.collection('kalender').where('userId', '==', uid).get()
+   ]);
+
+   const tambahHariIso = (tglStr, jumlahHari = 1) => {
+     const [y, m, d] = tglStr.split('-').map(Number);
+     const dt = new Date(Date.UTC(y, m - 1, d + jumlahHari));
+     return dt.toISOString().slice(0, 10);
+   };
+
+   const kirimEventGoogle = async (summary, startIso, endIsoExclusive) => {
+     await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+       method: 'POST',
+       headers: {
+         Authorization: 'Bearer ' + googleAccessToken,
+         'Content-Type': 'application/json'
+       },
+       body: JSON.stringify({
+         summary,
+         start: { date: startIso },
+         end: { date: endIsoExclusive }
+       })
+     });
+   };
+
+   for (const doc of tkSnap.docs) {
+     const t = doc.data();
+     if (!t.deadline || t.status === 'Selesai' || t.syncedCalendar) continue;
+     const tgl = String(t.deadline).split('T')[0];
+     await kirimEventGoogle(`[Kelakon.edu] ${t.nama} (${t.matkul || 'Umum'})`, tgl, tambahHariIso(tgl, 1));
+     await doc.ref.update({ syncedCalendar: true });
+   }
+
+   for (const doc of evSnap.docs) {
+     const ev = doc.data();
+     if (!ev.tanggal || ev.status === 'Selesai' || ev.syncedCalendar) continue;
+     const mulai = String(ev.tanggal).split('T')[0];
+     const selesai = ev.tanggalSelesai ? String(ev.tanggalSelesai).split('T')[0] : mulai;
+     await kirimEventGoogle(`[Event] ${ev.nama}`, mulai, tambahHariIso(selesai, 1));
+     await doc.ref.update({ syncedCalendar: true });
+   }
+
+   for (const doc of klSnap.docs) {
+     const kl = doc.data();
+     if (!kl.tglMulai || kl.syncedCalendar) continue;
+     const mulai = String(kl.tglMulai).split('T')[0];
+     const selesai = kl.tglSelesai ? String(kl.tglSelesai).split('T')[0] : mulai;
+     await kirimEventGoogle(`[Akademik] ${kl.kegiatan}`, mulai, tambahHariIso(selesai, 1));
+     await doc.ref.update({ syncedCalendar: true });
+   }
+
+   return 'Sinkronisasi Tugas, Event & Kalender ke Google Calendar selesai!';
+ }
 
     case 'getPengumumanGlobal': {
       const doc = await fbDb.collection('pengumuman').doc('global').get();

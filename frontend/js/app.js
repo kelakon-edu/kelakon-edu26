@@ -645,38 +645,55 @@ async function prosesRegisterSso(e) {
   }
 
   function renderMatkul(data) {
-    dataMatkulGlobal = data;
-    document.getElementById('status-koneksi').textContent = 'Pembaruan terakhir: ' + new Date().toLocaleTimeString('id-ID');
-    const container = document.getElementById('matkul-container');
-    let html = '';
-    data.forEach(row => {
-      if(row[1]) { 
-        html += `
-          <div onclick="showDetail('${row[1]}', '${row[6]}', '${row[2]}')" class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md hover:border-blue-400 transition group relative cursor-pointer">
-            <div class="flex justify-between items-start mb-3">
-              <span class="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-bold rounded-md">${row[1]}</span>
+  dataMatkulGlobal = Array.isArray(data) ? data : [];
+  document.getElementById('status-koneksi').textContent = 'Pembaruan terakhir: ' + new Date().toLocaleTimeString('id-ID');
+  const container = document.getElementById('matkul-container');
+
+  if (dataMatkulGlobal.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-full bg-white dark:bg-slate-800 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-10 text-center">
+        <div class="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+        </div>
+        <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Belum Ada Mata Kuliah di \${semesterAktif}</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4 max-w-md mx-auto">Tambahkan mata kuliah untuk membuat folder penyimpanan otomatis di Google Drive pribadi Anda.</p>
+        <button type="button" onclick="bukaModalTambahMatkul()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm transition">
+          + Tambah Mata Kuliah Pertama
+        </button>
+      </div>
+    `;
+    return;
+  }
+
+  let html = '';
+  dataMatkulGlobal.forEach(row => {
+    if(row[1]) { 
+      html += `
+        <div onclick="showDetail('\${row[1]}', '${row[6]}', '${row[2]}')" class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-blue-400 transition group relative cursor-pointer">
+          <div class="flex justify-between items-start mb-3">
+            <span class="px-2.5 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 text-xs font-bold rounded-md">\${row[1]}</span>
+          </div>
+          <h3 class="text-xl font-bold text-slate-800 dark:text-slate-100 mb-1 leading-tight group-hover:text-blue-700 dark:group-hover:text-blue-400 transition">\${row[2]}</h3>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mb-4 font-medium">\${row[3] || '-'}</p>
+          <div class="flex flex-col gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-100 dark:border-slate-700">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center">
+                <svg class="w-4 h-4 mr-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                \${row[4] || '-'}
+              </div>
+              <div>\${row[5] || '0'} SKS</div>
             </div>
-            <h3 class="text-xl font-bold text-slate-800 mb-1 leading-tight group-hover:text-blue-700 transition">${row[2]}</h3>
-            <p class="text-sm text-slate-500 mb-4 font-medium">${row[3] || '-'}</p>
-            <div class="flex flex-col gap-2 text-xs font-semibold text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center">
-                  <svg class="w-4 h-4 mr-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                  ${row[4] || '-'}
-                </div>
-                <div>${row[5] || '0'} SKS</div>
-              </div>
-              <div class="flex items-center text-blue-600 mt-1 pt-2 border-t border-slate-200/60">
-                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.243-4.243a8 8 0 1111.314 0z"></path></svg>
-                ${rapikanTeksRuangan_(row[8])}
-              </div>
+            <div class="flex items-center text-blue-600 dark:text-blue-400 mt-1 pt-2 border-t border-slate-200/60 dark:border-slate-700">
+              <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.243-4.243a8 8 0 1111.314 0z"></path></svg>
+              \${rapikanTeksRuangan_(row[8])}
             </div>
           </div>
-        `;
-      }
-    });
-    container.innerHTML = html;
-  }
+        </div>
+      `;
+    }
+  });
+  container.innerHTML = html;
+}
 
   function renderFiles(files) {
     const container = document.getElementById('file-container');
@@ -930,7 +947,7 @@ async function prosesRegisterSso(e) {
               <svg class="w-4 h-4 mr-1.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
               ${dateStr}
             </div>
-            ${t.url ? `<a href="\${t.url}" target="_blank" title="Buka File" class="text-blue-500 hover:text-blue-700 bg-blue-50 dark:bg-blue-900/30 p-1.5 rounded-md transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg></a>` : ''}
+            ${t.url ? `<a href="${t.url}" target="_blank" title="Buka File" class="text-blue-500 hover:text-blue-700 bg-blue-50 dark:bg-blue-900/30 p-1.5 rounded-md transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg></a>` : ''}
           </div>
           ${actionBtn}
         </div>
