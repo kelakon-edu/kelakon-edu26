@@ -353,17 +353,20 @@ let tempEventIdHapus = "";
 let dataKalenderGlobal = [];
 let tempKalenderIdHapus = "";
 
-// ==========================================
-// MODUL AUTENTIKASI (GOOGLE SSO)
-// ==========================================
+function perbaruiIkonTema_(isDark) {
+  document.getElementById('icon-moon')?.classList.toggle('hidden', isDark);
+  document.getElementById('icon-sun')?.classList.toggle('hidden', !isDark);
+  document.querySelectorAll('.landing-icon-moon').forEach(el => el.classList.toggle('hidden', isDark));
+  document.querySelectorAll('.landing-icon-sun').forEach(el => el.classList.toggle('hidden', !isDark));
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   localStorage.removeItem('kelakon_token');
   localStorage.removeItem('kelakon_user');
 
   if (localStorage.getItem('kelakonTheme') === 'dark') {
     document.documentElement.classList.add('dark');
-    document.getElementById('icon-moon').classList.add('hidden');
-    document.getElementById('icon-sun').classList.remove('hidden');
+    perbaruiIkonTema_(true);
   }
 
   const dropdownSem = document.getElementById('pilih-semester');
@@ -446,6 +449,7 @@ async function prosesHasilSso(respon) {
   } else if (dataSso.status === "PENDING") {
     tampilkanPesanSso('warning', dataSso.message || dataSso.pesan);
   } else {
+    bersihkanSesiLokal_();
     const pesanError = dataSso.message || dataSso.pesan || ('Respon server: ' + JSON.stringify(respon));
     tampilkanPesanSso('error', pesanError);
   }
@@ -515,11 +519,9 @@ async function prosesRegisterSso(e) {
     const htmlEl = document.documentElement;
     htmlEl.classList.toggle('dark');
     const isDark = htmlEl.classList.contains('dark');
-    
     localStorage.setItem('kelakonTheme', isDark ? 'dark' : 'light');
-    
-    document.getElementById('icon-moon').classList.toggle('hidden', isDark);
-    document.getElementById('icon-sun').classList.toggle('hidden', !isDark);
+    perbaruiIkonTema_(isDark);
+    if (typeof renderPetaLanding_ === 'function') renderPetaLanding_();
   }
 
   // ==========================================
@@ -541,6 +543,7 @@ async function prosesRegisterSso(e) {
   }
 
   function switchView(viewName) {
+    currentActiveView = viewName;
     const allViews = ['dashboard', 'matkul', 'detail', 'tasks', 'schedule', 'events', 'calendar', 'tutor', 'profil', 'support', 'admin', 'privacy']; 
     allViews.forEach(v => {
       let el = document.getElementById('view-' + v);
@@ -589,6 +592,58 @@ async function prosesRegisterSso(e) {
     else if (viewName === 'tutor') loadTutor(); 
     else if (viewName === 'admin') loadAdminData(); 
   }
+  let currentActiveView = 'dashboard';
+
+  async function segarkanHalamanAktif() {
+    const btn = document.getElementById('btn-refresh-halaman');
+    const icon = document.getElementById('icon-refresh-halaman');
+    if (btn) btn.disabled = true;
+    if (icon) icon.classList.add('animate-spin');
+
+    try {
+      if (currentActiveView === 'dashboard') {
+        const [matkul, extras] = await Promise.all([
+          callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId }),
+          callGatewayAPI('getDashboardExtras', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId })
+        ]);
+        renderMatkul(matkul.data || matkul);
+        renderDashboardExtras(extras.data || extras);
+        await muatBannerPengumuman();
+      } else if (currentActiveView === 'matkul') {
+        const matkul = await callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId });
+        renderMatkul(matkul.data || matkul);
+      } else if (currentActiveView === 'schedule') {
+        const matkul = await callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId });
+        renderMatkul(matkul.data || matkul);
+        const activeTab = document.querySelector('.tab-hari.bg-blue-50');
+        const hari = activeTab ? activeTab.id.replace('tab-', '') : 'Senin';
+        renderJadwalHarian(hari);
+      } else if (currentActiveView === 'events') {
+        loadEvents();
+      } else if (currentActiveView === 'tasks') {
+        refreshTasks();
+      } else if (currentActiveView === 'calendar') {
+        dataKalenderGlobal = [];
+        loadKalender();
+      } else if (currentActiveView === 'tutor') {
+        const matkul = await callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId });
+        renderMatkul(matkul.data || matkul);
+        loadTutor();
+      } else if (currentActiveView === 'profil') {
+        await muatUlangDataProfil();
+      } else if (currentActiveView === 'detail' && currentFolderId) {
+        const files = await callGatewayAPI('getFolderFiles', { args: [currentFolderId] });
+        renderFiles(files.data || files);
+      }
+      tampilkanToast('success', 'Data halaman berhasil diperbarui!');
+    } catch (err) {
+      tampilkanToast('error', 'Gagal menyegarkan data: ' + err.message);
+    } finally {
+      if (btn) btn.disabled = false;
+      if (icon) icon.classList.remove('animate-spin');
+    }
+  }
+
 
   function showDetail(idMatkul, folderId, matkulName) {
     try {
@@ -644,57 +699,137 @@ async function prosesRegisterSso(e) {
     }
   }
 
+  let tempHapusMatkulId = '';
+
   function renderMatkul(data) {
-  dataMatkulGlobal = Array.isArray(data) ? data : [];
-  document.getElementById('status-koneksi').textContent = 'Pembaruan terakhir: ' + new Date().toLocaleTimeString('id-ID');
-  const container = document.getElementById('matkul-container');
+    dataMatkulGlobal = Array.isArray(data) ? data : [];
+    document.getElementById('status-koneksi').textContent = 'Pembaruan terakhir: ' + new Date().toLocaleTimeString('id-ID');
+    const container = document.getElementById('matkul-container');
 
-  if (dataMatkulGlobal.length === 0) {
-    container.innerHTML = `
-      <div class="col-span-full bg-white dark:bg-slate-800 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-10 text-center">
-        <div class="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-3">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
-        </div>
-        <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Belum Ada Mata Kuliah di ${semesterAktif}</h3>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4 max-w-md mx-auto">Tambahkan mata kuliah untuk membuat folder penyimpanan otomatis di Google Drive pribadi Anda.</p>
-        <button type="button" onclick="bukaModalTambahMatkul()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm transition">
-          + Tambah Mata Kuliah Pertama
-        </button>
-      </div>
-    `;
-    return;
-  }
-
-  let html = '';
-  dataMatkulGlobal.forEach(row => {
-    if(row[1]) { 
-      html += `
-        <div onclick="showDetail('\${row[1]}', '${row[6]}', '${row[2]}')" class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-blue-400 transition group relative cursor-pointer">
-          <div class="flex justify-between items-start mb-3">
-            <span class="px-2.5 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 text-xs font-bold rounded-md">\${row[1]}</span>
+    if (dataMatkulGlobal.length === 0) {
+      container.innerHTML = `
+        <div class="col-span-full bg-white dark:bg-slate-800 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-10 text-center">
+          <div class="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-3">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
           </div>
-          <h3 class="text-xl font-bold text-slate-800 dark:text-slate-100 mb-1 leading-tight group-hover:text-blue-700 dark:group-hover:text-blue-400 transition">\${row[2]}</h3>
-          <p class="text-sm text-slate-500 dark:text-slate-400 mb-4 font-medium">\${row[3] || '-'}</p>
-          <div class="flex flex-col gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-100 dark:border-slate-700">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center">
-                <svg class="w-4 h-4 mr-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                \${row[4] || '-'}
-              </div>
-              <div>\${row[5] || '0'} SKS</div>
-            </div>
-            <div class="flex items-center text-blue-600 dark:text-blue-400 mt-1 pt-2 border-t border-slate-200/60 dark:border-slate-700">
-              <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.243-4.243a8 8 0 1111.314 0z"></path></svg>
-              \${rapikanTeksRuangan_(row[8])}
-            </div>
-          </div>
+          <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Belum Ada Mata Kuliah di ` + semesterAktif + `</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4 max-w-md mx-auto">Tambahkan mata kuliah untuk membuat folder penyimpanan otomatis di Google Drive pribadi Anda.</p>
+          <button type="button" onclick="bukaModalTambahMatkul()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm transition">
+            + Tambah Mata Kuliah Pertama
+          </button>
         </div>
       `;
+      return;
     }
-  });
-  container.innerHTML = html;
-}
 
+    let html = '';
+    dataMatkulGlobal.forEach(row => {
+      if (row[1]) {
+        const idMk = String(row[1]).replace(/'/g, "\\'");
+        const namaMk = String(row[2] || '').replace(/'/g, "\\'");
+        const folderMk = String(row[6] || '').replace(/'/g, "\\'");
+        html += `
+          <div onclick="showDetail('${idMk}', '${folderMk}', '${namaMk}')" class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-blue-400 transition group relative cursor-pointer">
+            <div class="flex justify-between items-start mb-3">
+              <span class="px-2.5 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 text-xs font-bold rounded-md">${row[1]}</span>
+              <div class="flex items-center space-x-1" onclick="event.stopPropagation()">
+                <button type="button" onclick="bukaModalEditMatkul('${idMk}')" class="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/30 transition" title="Edit Mata Kuliah">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                </button>
+                <button type="button" onclick="konfirmasiHapusMatkul('${idMk}', '${namaMk}')" class="text-slate-400 hover:text-red-600 dark:hover:text-red-400 p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition" title="Hapus Mata Kuliah">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                </button>
+              </div>
+            </div>
+            <h3 class="text-xl font-bold text-slate-800 dark:text-slate-100 mb-1 leading-tight group-hover:text-blue-700 dark:group-hover:text-blue-400 transition">${row[2]}</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mb-4 font-medium">${row[3] || '-'}</p>
+            <div class="flex flex-col gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-100 dark:border-slate-700">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center">
+                  <svg class="w-4 h-4 mr-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                  ${row[4] || '-'}
+                </div>
+                <div>${row[5] || '0'} SKS</div>
+              </div>
+              <div class="flex items-center text-blue-600 dark:text-blue-400 mt-1 pt-2 border-t border-slate-200/60 dark:border-slate-700">
+                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.243-4.243a8 8 0 1111.314 0z"></path></svg>
+                ${rapikanTeksRuangan_(row[8])}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    });
+    container.innerHTML = html;
+  }
+
+  function bukaModalEditMatkul(idMatkul) {
+    const row = dataMatkulGlobal.find(r => r[1] === idMatkul);
+    if (!row) return;
+    document.getElementById('edit-matkul-id').value = row[1];
+    document.getElementById('edit-matkul-nama').value = row[2] || '';
+    document.getElementById('edit-matkul-dosen').value = row[3] || '';
+    document.getElementById('edit-matkul-sks').value = String(row[5] || '2');
+    document.getElementById('edit-matkul-jadwal').value = row[4] || '';
+    document.getElementById('edit-matkul-ruang').value = row[8] || '';
+    document.getElementById('modal-edit-matkul').classList.remove('hidden-view');
+  }
+
+  async function prosesSimpanEditMatkul() {
+    const idMatkul = document.getElementById('edit-matkul-id').value;
+    const formData = {
+      nama: document.getElementById('edit-matkul-nama').value.trim(),
+      dosen: document.getElementById('edit-matkul-dosen').value.trim(),
+      sks: document.getElementById('edit-matkul-sks').value,
+      jadwal: document.getElementById('edit-matkul-jadwal').value.trim(),
+      ruang: document.getElementById('edit-matkul-ruang').value.trim()
+    };
+    if (!formData.nama) {
+      tampilkanToast('error', 'Nama mata kuliah wajib diisi.');
+      return;
+    }
+    const btn = document.getElementById('btn-submit-edit-matkul');
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan...';
+    try {
+      await callGatewayAPI('editMatkul', { args: [idMatkul, formData, currentUserId, semesterAktif] });
+      document.getElementById('modal-edit-matkul').classList.add('hidden-view');
+      tampilkanToast('success', 'Data mata kuliah berhasil diperbarui!');
+      const matkul = await callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId });
+      renderMatkul(matkul.data || matkul);
+      loadDashboardExtras();
+    } catch (err) {
+      tampilkanToast('error', 'Gagal memperbarui matkul: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Simpan Perubahan';
+    }
+  }
+
+  function konfirmasiHapusMatkul(idMatkul, namaMatkul) {
+    tempHapusMatkulId = idMatkul;
+    document.getElementById('teks-konfirmasi-hapus-matkul').innerHTML = `Yakin ingin menghapus mata kuliah <b class="text-slate-700 dark:text-slate-200">${namaMatkul}</b>?<br><span class="text-xs text-slate-400">(Folder berkas di Google Drive pribadi tetap aman)</span>`;
+    document.getElementById('modal-konfirmasi-hapus-matkul').classList.remove('hidden-view');
+  }
+
+  async function eksekusiHapusMatkul() {
+    const btn = document.getElementById('btn-eksekusi-hapus-matkul');
+    btn.disabled = true;
+    btn.textContent = 'Menghapus...';
+    try {
+      await callGatewayAPI('hapusMatkul', { args: [tempHapusMatkulId, currentUserId, semesterAktif] });
+      document.getElementById('modal-konfirmasi-hapus-matkul').classList.add('hidden-view');
+      tampilkanToast('success', 'Mata kuliah berhasil dihapus.');
+      const matkul = await callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId });
+      renderMatkul(matkul.data || matkul);
+      loadDashboardExtras();
+    } catch (err) {
+      tampilkanToast('error', 'Gagal menghapus matkul: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Ya, Hapus';
+    }
+  }
   function renderFiles(files) {
     const container = document.getElementById('file-container');
     if (files.length === 0) {
@@ -1448,28 +1583,46 @@ jadwalHariTerurut.forEach(row => {
       
       let statusStyle = (ev.status === 'Selesai' || ev.status === 'Selesai / Arsip') ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400';
 
+      // --- LOGIKA MEDIA & BANNER DITAMBAHKAN DI SINI ---
       const fallbackStr = `<div class="flex flex-col items-center text-slate-400"><svg class="w-10 h-10 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg><span class="text-xs font-bold">Lihat PDF</span></div>`;
       const fallbackEncoded = encodeURIComponent(fallbackStr);
+      
+      const rawPamflet = String(ev.urlPamflet || '').trim();
+      const matchDriveImg = rawPamflet.match(/(?:\/d\/|[?&]id=)([a-zA-Z0-9_-]{15,})/);
+      const srcGambar = matchDriveImg ? `https://drive.google.com/thumbnail?id=${matchDriveImg[1]}&sz=w800` : rawPamflet;
+      
+      const mediaBannerHtml = srcGambar
+        ? `<img src="${srcGambar}" onerror="this.outerHTML=decodeURIComponent('${fallbackEncoded}')" class="w-full h-full object-cover group-hover:scale-105 transition duration-500 relative z-10">`
+        : `<div class="flex flex-col items-center justify-center text-center px-4 text-slate-500 dark:text-slate-400">
+             <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 mb-1.5">${ev.isGlobal ? 'Rekomendasi Kelakon.edu' : ev.kategori}</span>
+             <span class="text-xs font-semibold">Info Kegiatan</span>
+           </div>`;
+
+      // Tombol aksi disembunyikan jika event bersifat global (isGlobal)
+      const tombolAksiHtml = ev.isGlobal 
+        ? '' 
+        : `<div class="absolute top-3 right-3 flex space-x-2 z-20">
+             <button onclick="bukaModalEditEvent('${ev.id}'); event.stopPropagation();" class="bg-amber-500 hover:bg-amber-600 text-white p-2 rounded-lg shadow-sm transition" title="Edit Event">
+               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+             </button>
+             <button onclick="hapusEvent('${ev.id}', this); event.stopPropagation();" class="bg-red-500 hover:bg-red-600 text-white p-2 rounded-lg shadow-sm transition" title="Hapus Event">
+               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+             </button>
+           </div>`;
+      // --- AKHIR LOGIKA MEDIA ---
 
       html += `
         <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden hover:shadow-md hover:border-emerald-300 dark:hover:border-emerald-600 transition duration-300 group flex flex-col h-full relative">
           
           <div class="h-48 bg-slate-100 dark:bg-slate-900 overflow-hidden relative border-b border-slate-200 dark:border-slate-700 flex items-center justify-center cursor-pointer" onclick="bukaModalPamflet('${ev.urlPamflet}')" title="Klik untuk lihat preview">
-            <div class="absolute top-3 right-3 flex space-x-2 z-20">
-              <button onclick="bukaModalEditEvent('${ev.id}'); event.stopPropagation();" class="bg-amber-500 hover:bg-amber-600 text-white p-2 rounded-lg shadow-sm transition" title="Edit Event">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-              </button>
-              <button onclick="hapusEvent('${ev.id}', this); event.stopPropagation();" class="bg-red-500 hover:bg-red-600 text-white p-2 rounded-lg shadow-sm transition" title="Hapus Event">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-              </button>
-            </div>
+            ${tombolAksiHtml}
 
-            <img src="${ev.urlPamflet}" onerror="this.outerHTML=decodeURIComponent('${fallbackEncoded}')" class="w-full h-full object-cover group-hover:scale-105 transition duration-500 relative z-10">
+            ${mediaBannerHtml}
             
             <div class="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/30 transition duration-300 flex items-center justify-center z-10">
               <span class="opacity-0 group-hover:opacity-100 bg-slate-900/70 text-white text-xs font-bold px-3 py-1.5 rounded-full backdrop-blur-sm transition duration-300 flex items-center scale-95 group-hover:scale-100">
                 <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
-                Preview Dokumen
+                Preview
               </span>
             </div>
           </div>
@@ -1495,9 +1648,9 @@ jadwalHariTerurut.forEach(row => {
             <div class="mt-4 flex gap-2">
               ${ev.linkDaftar ? `<a href="${ev.linkDaftar}" target="_blank" class="flex-1 flex items-center justify-center py-2 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[11px] font-bold rounded-lg transition border border-blue-200 dark:border-blue-800"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>Link</a>` : ''}
               
-              ${(ev.status === 'Akan Datang') ? `<button onclick="ubahStatusEvent('${ev.id}', 'Berlangsung', this)" class="flex-1 flex items-center justify-center py-2 bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-800/50 text-blue-700 dark:text-blue-400 text-[11px] font-bold rounded-lg transition border border-blue-200 dark:border-blue-800/50">▶ Mulai Berlangsung</button>` : ''}
+              ${(ev.status === 'Akan Datang' && !ev.isGlobal) ? `<button onclick="ubahStatusEvent('${ev.id}', 'Berlangsung', this)" class="flex-1 flex items-center justify-center py-2 bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-800/50 text-blue-700 dark:text-blue-400 text-[11px] font-bold rounded-lg transition border border-blue-200 dark:border-blue-800/50">▶ Mulai</button>` : ''}
               
-              ${(ev.status === 'Berlangsung') ? `<button onclick="ubahStatusEvent('${ev.id}', 'Selesai', this)" class="flex-1 flex items-center justify-center py-2 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-800/50 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold rounded-lg transition border border-emerald-200 dark:border-emerald-800/50"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>Tandai Selesai</button>` : ''}
+              ${(ev.status === 'Berlangsung' && !ev.isGlobal) ? `<button onclick="ubahStatusEvent('${ev.id}', 'Selesai', this)" class="flex-1 flex items-center justify-center py-2 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-800/50 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold rounded-lg transition border border-emerald-200 dark:border-emerald-800/50"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>Selesai</button>` : ''}
             </div>
           </div>
         </div>
@@ -2297,8 +2450,10 @@ function onPilihProvinsiProfil() {
     inputCari.value = '';
     inputCari.placeholder = 'Cari nama kampus atau singkatan (misal: UNY)...';
     filterDaftarKampusProfil();
-    document.getElementById('dropdown-kampus-profil')?.classList.remove('hidden');
-    inputCari.focus();
+    setTimeout(() => {
+      document.getElementById('dropdown-kampus-profil')?.classList.remove('hidden');
+      inputCari.focus();
+    }, 40);
   }
 }
 
@@ -2349,6 +2504,7 @@ function filterDaftarKampusProfil(cariSemuaProvinsi = false) {
   const kata = (document.getElementById('profil-cari-kampus')?.value || '').trim();
   const listEl = document.getElementById('list-kampus-profil');
   if (!listEl || !datasetKampusGlobal) return;
+  document.getElementById('dropdown-kampus-profil')?.classList.remove('hidden');
 
   if (kata.toLowerCase() !== document.getElementById('profil-universitas').value.toLowerCase()) {
     document.getElementById('profil-universitas').value = '';

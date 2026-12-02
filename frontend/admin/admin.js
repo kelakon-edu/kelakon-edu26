@@ -989,7 +989,7 @@ async function prosesTambahEventKurasi(e) {
       tanggalSelesai: document.getElementById('kurasi-tanggal-selesai').value,
       waktuTempat: document.getElementById('kurasi-waktu-tempat').value.trim(),
       linkDaftar: document.getElementById('kurasi-link').value.trim(),
-      urlPamflet: '',
+      urlPamflet: (document.getElementById('kurasi-pamflet')?.value || '').trim(),
       status: 'Akan Datang',
       createdAt: new Date().toISOString()
     });
