@@ -10,12 +10,11 @@ const APP_CONFIG = {
     appId: "1:658869192868:web:25f838862c56c18aa53e31"
   },
   SCOPES: [
-    "https://www.googleapis.com/auth/userinfo.email",
-    "https://www.googleapis.com/auth/userinfo.profile",
-    "https://www.googleapis.com/auth/drive.file",
-    "https://www.googleapis.com/auth/drive.metadata.readonly",
-    "https://www.googleapis.com/auth/calendar"
-  ].join(" ")
+  "https://www.googleapis.com/auth/userinfo.email",
+  "https://www.googleapis.com/auth/userinfo.profile",
+  "https://www.googleapis.com/auth/drive.file",
+  "https://www.googleapis.com/auth/calendar"
+].join(" ")
 };
 // Inisialisasi Layanan Firebase
 if (typeof firebase !== "undefined" && !firebase.apps.length) {
