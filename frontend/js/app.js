@@ -53,6 +53,19 @@ window.addEventListener('DOMContentLoaded', () => {
   }, 150);
 });
 
+// Deteksi Status Jaringan (Offline/Online)
+window.addEventListener('offline', () => {
+  const banner = document.getElementById('offline-banner');
+  if (banner) banner.classList.remove('-translate-y-full');
+  tampilkanToast('error', 'Koneksi internet terputus.');
+});
+
+window.addEventListener('online', () => {
+  const banner = document.getElementById('offline-banner');
+  if (banner) banner.classList.add('-translate-y-full');
+  tampilkanToast('success', 'Internet kembali tersambung.');
+});
+
 function bersihkanSesiLokal_() {
   localStorage.removeItem('klk_access_token');
   localStorage.removeItem('klk_token_exp');
@@ -183,10 +196,10 @@ function tanganiDemoAPI(action, payload = {}) {
   switch (action) {
     case 'getMatkulData':
       return [
-        ['USR-DEMO-2026', 'MK-01', 'Teknologi Pembelajaran', 'Prof. Dr. Ali Muhtadi, M.Pd.', `${hariKelas} 09:30 - 11:10`, '2', 'DEMO-F1', '', 'Ruang B.04 Gedung Pendidikan', semesterAktif],
-        ['USR-DEMO-2026', 'MK-02', 'Pengembangan Web Edukasi', 'Dr. Deni Hardianto, M.Pd.', 'Rabu 13:00 - 14:40', '3', 'DEMO-F2', '', 'Lab Komputer 2', semesterAktif],
-        ['USR-DEMO-2026', 'MK-03', 'Desain Multimedia Interaktif', 'Dr. Pujiriyanto, M.Pd.', 'Kamis 07:30 - 09:10', '3', 'DEMO-F3', '', 'Studio Multimedia', semesterAktif],
-        ['USR-DEMO-2026', 'MK-04', 'Psikologi Pendidikan', 'Dr. Sulthon Abdul Aziz, M.Si.', 'Jumat 10:00 - 11:40', '2', 'DEMO-F4', '', 'Ruang A.12', semesterAktif]
+        ['USR-DEMO-2026', 'MK-01', 'Teknologi Pembelajaran', 'Prof. Dr. Doraemon, M.Pd.', `${hariKelas} 09:30 - 11:10`, '2', 'DEMO-F1', '', 'Ruang B.04 Gedung Pendidikan', semesterAktif],
+        ['USR-DEMO-2026', 'MK-02', 'Pengembangan Web Edukasi', 'Dr. Heinz Doofenshmirtz, M.Pd.', 'Rabu 13:00 - 14:40', '3', 'DEMO-F2', '', 'Lab Komputer 2', semesterAktif],
+        ['USR-DEMO-2026', 'MK-03', 'Desain Multimedia Interaktif', 'Dr. Shizuka Minamoto, M.Pd.', 'Kamis 07:30 - 09:10', '3', 'DEMO-F3', '', 'Studio Multimedia', semesterAktif],
+        ['USR-DEMO-2026', 'MK-04', 'Psikologi Pendidikan', 'Dr. Kakashi Hatake, M.Si.', 'Jumat 10:00 - 11:40', '2', 'DEMO-F4', '', 'Ruang A.12', semesterAktif]
       ];
     case 'getDashboardExtras':
       return {
@@ -249,6 +262,12 @@ function tanganiDemoAPI(action, payload = {}) {
         sukses: true,
         jawaban: `[Simulasi Asisten Belajar AI — Mode Demo]\n\nBerikut rincian langkah ringan untuk menyelesaikan materi/tugas "${args[1] || 'Umum'}":\n\n1. Pahami Inti Permasalahan (15 menit)\nBaca kembali tujuan utama tugas dan catat 3 kata kunci terpenting.\n\n2. Susun Kerangka Poin Utama (20 menit)\nBuat 3–4 sub-bagian singkat sebelum mulai menulis panjang agar pikiran tidak terbebani.\n\n3. Kerjakan 1 Bagian dengan Timer Fokus 25 Menit\nNyalakan Focus & Mindful Timer di Dashboard, selesaikan bagian pertama saja.\n\n4. Jeda Istirahat Mata 5 Menit & Evaluasi Ringkas\nRegangkan bahu sejenak, lalu lanjutkan ke bagian berikutnya secara bertahap.`
       };
+    
+    case 'getFolderFiles':
+      return [
+        { name: 'RPS & Kontrak Perkuliahan.pdf', type: 'application/pdf', url: 'https://drive.google.com' },
+        { name: 'Catatan Pertemuan 1 - Pengantar.docx', type: 'application/vnd.google-apps.document', url: 'https://docs.google.com' }
+      ];
     case 'getPengumumanGlobal':
       return { tampilkan: false };
     default:
@@ -256,8 +275,12 @@ function tanganiDemoAPI(action, payload = {}) {
   }
 }
 
-// 6. Jembatan Menghubungi Kelakon Gateway
+// 6. Jembatan Menghubungi Kelakon Gateway (Dengan Optimasi Caching 5 Menit)
 async function callGatewayAPI(action, payload = {}) {
+  // 1. Cek Koneksi Internet Terlebih Dahulu
+  if (!navigator.onLine) {
+    throw new Error('Anda sedang offline. Pastikan koneksi internet aktif sebelum melanjutkan.');
+  }
   if (isDemoMode) {
     return tanganiDemoAPI(action, payload);
   }
@@ -268,6 +291,27 @@ async function callGatewayAPI(action, payload = {}) {
 
   if (typeof tanganiLayananV2 === 'function') {
     return await tanganiLayananV2(action, payload);
+  }
+
+  // Logika Caching: Hanya untuk operasi "GET" yang jarang berubah (Matkul, Kalender, Profil)
+  const isGetAction = ['getMatkulData', 'getKalenderData', 'getProfilData', 'getDashboardExtras', 'getPengumumanGlobal'].includes(action);
+  // Buat kunci unik berdasarkan action, semester, dan ID
+  const cacheKey = `klk_cache_${action}_${payload.semesterAktif || 'all'}_${currentUserId || 'guest'}`;
+  
+  // Cek apakah data ada di cache dan belum kadaluarsa (5 menit = 300000 ms)
+  if (isGetAction && !payload.forceRefresh) {
+    const cachedStr = sessionStorage.getItem(cacheKey);
+    if (cachedStr) {
+      try {
+        const cacheObj = JSON.parse(cachedStr);
+        if (Date.now() - cacheObj.timestamp < 300000) {
+          console.log(`[Cache Hit] Memuat ${action} dari penyimpanan lokal...`);
+          return cacheObj.data;
+        }
+      } catch (e) {
+        sessionStorage.removeItem(cacheKey);
+      }
+    }
   }
 
   const controller = new AbortController();
@@ -289,6 +333,15 @@ async function callGatewayAPI(action, payload = {}) {
     if (result.status === 'error') {
       throw new Error(result.message || result.pesan || 'Terjadi kesalahan pada server.');
     }
+    
+    // Jika request berhasil, simpan ke cache
+    if (isGetAction && result) {
+      sessionStorage.setItem(cacheKey, JSON.stringify({
+        timestamp: Date.now(),
+        data: result
+      }));
+    }
+    
     return result;
   } catch (err) {
     if (err.name === 'AbortError') {
@@ -603,17 +656,17 @@ async function prosesRegisterSso(e) {
     try {
       if (currentActiveView === 'dashboard') {
         const [matkul, extras] = await Promise.all([
-          callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId }),
-          callGatewayAPI('getDashboardExtras', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId })
+          callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId, forceRefresh: true }),
+          callGatewayAPI('getDashboardExtras', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId, forceRefresh: true })
         ]);
         renderMatkul(matkul.data || matkul);
         renderDashboardExtras(extras.data || extras);
         await muatBannerPengumuman();
       } else if (currentActiveView === 'matkul') {
-        const matkul = await callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId });
+        const matkul = await callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId, forceRefresh: true });
         renderMatkul(matkul.data || matkul);
       } else if (currentActiveView === 'schedule') {
-        const matkul = await callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId });
+        const matkul = await callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId, forceRefresh: true });
         renderMatkul(matkul.data || matkul);
         const activeTab = document.querySelector('.tab-hari.bg-blue-50');
         const hari = activeTab ? activeTab.id.replace('tab-', '') : 'Senin';
@@ -624,9 +677,13 @@ async function prosesRegisterSso(e) {
         refreshTasks();
       } else if (currentActiveView === 'calendar') {
         dataKalenderGlobal = [];
-        loadKalender();
+        const wadahKalender = document.getElementById('kalender-container-aktif');
+        if (wadahKalender) wadahKalender.innerHTML = '<div class="text-sm text-slate-400 py-8 text-center animate-pulse">Memuat...</div>';
+        
+        const kalender = await callGatewayAPI('getKalenderData', { args: [currentUserId], forceRefresh: true });
+        renderKalender(kalender.data || kalender);
       } else if (currentActiveView === 'tutor') {
-        const matkul = await callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId });
+        const matkul = await callGatewayAPI('getMatkulData', { semester: semesterAktif, semesterAktif, userId: currentUserId, idUser: currentUserId, forceRefresh: true });
         renderMatkul(matkul.data || matkul);
         loadTutor();
       } else if (currentActiveView === 'profil') {
@@ -643,7 +700,6 @@ async function prosesRegisterSso(e) {
       if (icon) icon.classList.remove('animate-spin');
     }
   }
-
 
   function showDetail(idMatkul, folderId, matkulName) {
     try {
@@ -832,7 +888,8 @@ async function prosesRegisterSso(e) {
   }
   function renderFiles(files) {
     const container = document.getElementById('file-container');
-    if (files.length === 0) {
+    const daftarFile = Array.isArray(files) ? files : (Array.isArray(files?.data) ? files.data : []);
+    if (daftarFile.length === 0) {
       container.innerHTML = '<div class="p-6 bg-slate-50 border border-dashed border-slate-300 rounded-lg text-slate-500 text-sm text-center">Belum ada file materi atau catatan di mata kuliah ini.</div>';
       return;
     }
@@ -1825,7 +1882,7 @@ function tutupModalPamflet() {
          // PERBAIKAN: Menggunakan ID yang benar untuk pesan error
          document.getElementById('kalender-container-aktif').innerHTML = `<div class="text-red-500 text-sm py-4 text-center">${err.message}</div>`;
       })
-      .getKalenderData(currentUserId);
+      .getKalenderData(currentUserId,);
   }
 
   function renderKalender(data) {

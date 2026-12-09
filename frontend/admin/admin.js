@@ -1045,3 +1045,41 @@ function tampilkanToastAdmin(tipe, pesan) {
     setTimeout(() => toast.remove(), 300);
   }, 3200);
 }
+async function segarkanHalamanAdmin() {
+  const btn = document.getElementById('btn-refresh-admin');
+  const icon = document.getElementById('icon-refresh-admin');
+  
+  // Kunci tombol dan putar ikon
+  if (btn) btn.disabled = true;
+  if (icon) icon.classList.add('animate-spin');
+
+  try {
+    // Asumsi Anda menggunakan variabel pelacak tampilan seperti di mahasiswa
+    // Sesuaikan nama fungsinya dengan yang ada di admin.js Anda
+    if (typeof currentActiveView !== 'undefined') {
+      if (currentActiveView === 'dashboard') {
+        await loadAdminData(); // Fungsi yang memuat statistik kotak-kotak
+      } else if (currentActiveView === 'users') {
+        // Panggil fungsi yang me-render ulang tabel pengguna
+        if (typeof loadDaftarPengguna === 'function') await loadDaftarPengguna();
+      } else if (currentActiveView === 'events') {
+        // Panggil fungsi yang me-render ulang kegiatan global
+        if (typeof loadEventsAdmin === 'function') await loadEventsAdmin();
+      } else {
+        // Fallback memuat ulang data utama
+        if (typeof loadAdminData === 'function') await loadAdminData();
+      }
+    } else {
+      // Jika tidak ada pelacak tampilan, panggil fungsi muat data utama
+      if (typeof loadAdminData === 'function') await loadAdminData();
+    }
+    
+    tampilkanToastAdmin('success', 'Data admin berhasil diperbarui!');
+  } catch (err) {
+    tampilkanToastAdmin('error', 'Gagal menyegarkan data: ' + err.message);
+  } finally {
+    // Buka kunci tombol dan hentikan putaran
+    if (btn) btn.disabled = false;
+    if (icon) icon.classList.remove('animate-spin');
+  }
+}
