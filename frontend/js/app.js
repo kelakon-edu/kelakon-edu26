@@ -1,3 +1,33 @@
+// Utilitas Sanitasi XSS (Mencegah injeksi HTML/JS pada tampilan)
+function escapeHtml_(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeJsAttr_(str) {
+  return String(str ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
+}
+
+function sanitizeUrl_(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  if (/^(javascript|data|vbscript):/i.test(raw)) return '#';
+  if (/^https?:\/\//i.test(raw) || raw.startsWith('/')) return escapeHtml_(raw);
+  return 'https://' + escapeHtml_(raw);
+}
+
 // Alihkan seluruh dialog alert() bawaan browser menjadi notifikasi Toast aplikasi
 window.alert = function(pesan) {
   const teks = String(pesan || '').trim();
@@ -495,7 +525,7 @@ async function prosesHasilSso(respon) {
       document.getElementById('reg-sso-email').value = dataSso.email;
       tampilkanKotakAuth_('register');
     } else {
-      tampilkanPesanSso('info', `Akun Google <b>${dataSso.email}</b> belum terdaftar. Silakan buat akun baru terlebih dahulu.`);
+      tampilkanPesanSso('info', `Akun Google <b>${escapeHtml_(dataSso.email)}</b> belum terdaftar. Silakan buat akun baru terlebih dahulu.`, true);
       const btnDaftarCepat = document.getElementById('btn-auth-daftar-cepat');
       if (btnDaftarCepat) btnDaftarCepat.classList.remove('hidden');
     }
@@ -513,11 +543,11 @@ function bukaFormDaftarDariPesan() {
   tampilkanKotakAuth_('register');
 }
 
-function tampilkanPesanSso(tipe, pesan) {
+function tampilkanPesanSso(tipe, pesan, allowHtml = false) {
   tampilkanKotakAuth_('message');
   const icon = document.getElementById('auth-icon');
   const text = document.getElementById('auth-text');
-  text.innerHTML = pesan;
+  text.innerHTML = allowHtml ? pesan : escapeHtml_(pesan);
 
   if (tipe === 'warning' || tipe === 'info') {
     icon.innerHTML = `<div class="w-16 h-16 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center shadow-inner"><svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg></div>`;
@@ -757,6 +787,12 @@ async function prosesRegisterSso(e) {
 
   let tempHapusMatkulId = '';
 
+  function showDetailById_(idMatkul) {
+    const row = dataMatkulGlobal.find(r => String(r[1]) === String(idMatkul));
+    if (!row) return;
+    showDetail(row[1], row[6], row[2]);
+  }
+
   function renderMatkul(data) {
     dataMatkulGlobal = Array.isArray(data) ? data : [];
     document.getElementById('status-koneksi').textContent = 'Pembaruan terakhir: ' + new Date().toLocaleTimeString('id-ID');
@@ -768,7 +804,7 @@ async function prosesRegisterSso(e) {
           <div class="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-3">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
           </div>
-          <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Belum Ada Mata Kuliah di ` + semesterAktif + `</h3>
+          <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Belum Ada Mata Kuliah di ${escapeHtml_(semesterAktif)}</h3>
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4 max-w-md mx-auto">Tambahkan mata kuliah untuk membuat folder penyimpanan otomatis di Google Drive pribadi Anda.</p>
           <button type="button" onclick="bukaModalTambahMatkul()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm transition">
             + Tambah Mata Kuliah Pertama
@@ -781,35 +817,33 @@ async function prosesRegisterSso(e) {
     let html = '';
     dataMatkulGlobal.forEach(row => {
       if (row[1]) {
-        const idMk = String(row[1]).replace(/'/g, "\\'");
-        const namaMk = String(row[2] || '').replace(/'/g, "\\'");
-        const folderMk = String(row[6] || '').replace(/'/g, "\\'");
+        const idAttr = escapeJsAttr_(row[1]);
         html += `
-          <div onclick="showDetail('${idMk}', '${folderMk}', '${namaMk}')" class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-blue-400 transition group relative cursor-pointer">
+          <div onclick="showDetailById_('${idAttr}')" class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-blue-400 transition group relative cursor-pointer">
             <div class="flex justify-between items-start mb-3">
-              <span class="px-2.5 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 text-xs font-bold rounded-md">${row[1]}</span>
+              <span class="px-2.5 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 text-xs font-bold rounded-md">${escapeHtml_(row[1])}</span>
               <div class="flex items-center space-x-1" onclick="event.stopPropagation()">
-                <button type="button" onclick="bukaModalEditMatkul('${idMk}')" class="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/30 transition" title="Edit Mata Kuliah">
+                <button type="button" onclick="bukaModalEditMatkul('${idAttr}')" class="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/30 transition" title="Edit Mata Kuliah">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                 </button>
-                <button type="button" onclick="konfirmasiHapusMatkul('${idMk}', '${namaMk}')" class="text-slate-400 hover:text-red-600 dark:hover:text-red-400 p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition" title="Hapus Mata Kuliah">
+                <button type="button" onclick="konfirmasiHapusMatkul('${idAttr}')" class="text-slate-400 hover:text-red-600 dark:hover:text-red-400 p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition" title="Hapus Mata Kuliah">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                 </button>
               </div>
             </div>
-            <h3 class="text-xl font-bold text-slate-800 dark:text-slate-100 mb-1 leading-tight group-hover:text-blue-700 dark:group-hover:text-blue-400 transition">${row[2]}</h3>
-            <p class="text-sm text-slate-500 dark:text-slate-400 mb-4 font-medium">${row[3] || '-'}</p>
+            <h3 class="text-xl font-bold text-slate-800 dark:text-slate-100 mb-1 leading-tight group-hover:text-blue-700 dark:group-hover:text-blue-400 transition">${escapeHtml_(row[2])}</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mb-4 font-medium">${escapeHtml_(row[3] || '-')}</p>
             <div class="flex flex-col gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-100 dark:border-slate-700">
               <div class="flex items-center justify-between">
                 <div class="flex items-center">
                   <svg class="w-4 h-4 mr-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                  ${row[4] || '-'}
+                  ${escapeHtml_(row[4] || '-')}
                 </div>
-                <div>${row[5] || '0'} SKS</div>
+                <div>${escapeHtml_(row[5] || '0')} SKS</div>
               </div>
               <div class="flex items-center text-blue-600 dark:text-blue-400 mt-1 pt-2 border-t border-slate-200/60 dark:border-slate-700">
                 <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.243-4.243a8 8 0 1111.314 0z"></path></svg>
-                ${rapikanTeksRuangan_(row[8])}
+                ${escapeHtml_(rapikanTeksRuangan_(row[8]))}
               </div>
             </div>
           </div>
@@ -818,7 +852,6 @@ async function prosesRegisterSso(e) {
     });
     container.innerHTML = html;
   }
-
   function bukaModalEditMatkul(idMatkul) {
     const row = dataMatkulGlobal.find(r => r[1] === idMatkul);
     if (!row) return;
@@ -862,9 +895,11 @@ async function prosesRegisterSso(e) {
     }
   }
 
-  function konfirmasiHapusMatkul(idMatkul, namaMatkul) {
+  function konfirmasiHapusMatkul(idMatkul, namaMatkulFallback = '') {
     tempHapusMatkulId = idMatkul;
-    document.getElementById('teks-konfirmasi-hapus-matkul').innerHTML = `Yakin ingin menghapus mata kuliah <b class="text-slate-700 dark:text-slate-200">${namaMatkul}</b>?<br><span class="text-xs text-slate-400">(Folder berkas di Google Drive pribadi tetap aman)</span>`;
+    const row = dataMatkulGlobal.find(r => String(r[1]) === String(idMatkul));
+    const namaMatkul = row ? (row[2] || '') : namaMatkulFallback;
+    document.getElementById('teks-konfirmasi-hapus-matkul').innerHTML = `Yakin ingin menghapus mata kuliah <b class="text-slate-700 dark:text-slate-200">${escapeHtml_(namaMatkul)}</b>?<br><span class="text-xs text-slate-400">(Folder berkas di Google Drive pribadi tetap aman)</span>`;
     document.getElementById('modal-konfirmasi-hapus-matkul').classList.remove('hidden-view');
   }
 
@@ -894,18 +929,19 @@ async function prosesRegisterSso(e) {
       return;
     }
     let html = '';
-    files.forEach(file => {
+    daftarFile.forEach(file => {
+      const tipe = String(file.type || '');
       let typeLabel = "FILE";
       let colorClass = "bg-slate-100 text-slate-600";
-      if(file.type.includes("pdf")) { typeLabel = "PDF"; colorClass = "bg-red-50 text-red-600 border-red-200"; }
-      else if(file.type.includes("document")) { typeLabel = "DOC"; colorClass = "bg-blue-50 text-blue-600 border-blue-200"; }
-      else if(file.type.includes("presentation")) { typeLabel = "PPT"; colorClass = "bg-orange-50 text-orange-600 border-orange-200"; }
+      if(tipe.includes("pdf")) { typeLabel = "PDF"; colorClass = "bg-red-50 text-red-600 border-red-200"; }
+      else if(tipe.includes("document")) { typeLabel = "DOC"; colorClass = "bg-blue-50 text-blue-600 border-blue-200"; }
+      else if(tipe.includes("presentation")) { typeLabel = "PPT"; colorClass = "bg-orange-50 text-orange-600 border-orange-200"; }
 
       html += `
-        <a href="${file.url}" target="_blank" class="flex items-center justify-between p-4 bg-white border border-slate-200 rounded-lg hover:border-blue-400 hover:shadow-sm transition group">
+        <a href="${sanitizeUrl_(file.url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-4 bg-white border border-slate-200 rounded-lg hover:border-blue-400 hover:shadow-sm transition group">
           <div class="flex items-center">
             <span class="px-2 py-1 text-[10px] font-bold border rounded mr-4 ${colorClass}">${typeLabel}</span>
-            <span class="text-sm font-semibold text-slate-700 group-hover:text-blue-700 transition">${file.name}</span>
+            <span class="text-sm font-semibold text-slate-700 group-hover:text-blue-700 transition">${escapeHtml_(file.name)}</span>
           </div>
           <svg class="w-4 h-4 text-slate-400 group-hover:text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
         </a>
@@ -1034,6 +1070,8 @@ async function prosesRegisterSso(e) {
   // FUNGSI MODAL TUGAS (TAMBAH, EDIT, HAPUS)
   // ==========================================
   
+  let dataTasksGlobal = [];
+
   function bukaModalTugas() {
     document.getElementById('judul-modal-tugas').textContent = "Tambah Tugas Baru";
     document.getElementById('form-tugas-id').value = "";
@@ -1043,20 +1081,25 @@ async function prosesRegisterSso(e) {
     const selectEl = document.getElementById('form-tugas-matkul');
     selectEl.innerHTML = '<option value="">-- Umum / Tanpa Matkul --</option>';
     dataMatkulGlobal.forEach(row => {
-      if(row[1]) selectEl.innerHTML += `<option value="${row[1]}">${row[1]} - ${row[2]}</option>`;
+      if(row[1]) selectEl.innerHTML += `<option value="${escapeHtml_(row[1])}">${escapeHtml_(row[1])} - ${escapeHtml_(row[2])}</option>`;
     });
 
     document.getElementById('modal-form-tugas').classList.remove('hidden-view');
   }
 
-  function bukaModalEditTugas(idTugas, namaMatkul, namaTugas, deadline) {
+  function bukaModalEditTugas(idTugas, namaMatkulArg, namaTugasArg, deadlineArg) {
+    const taskObj = dataTasksGlobal.find(t => String(t.id) === String(idTugas));
+    const namaMatkul = taskObj ? taskObj.matkul : (namaMatkulArg || '');
+    const namaTugas = taskObj ? taskObj.nama : (namaTugasArg || '');
+    const deadline = taskObj ? taskObj.deadline : (deadlineArg || '');
+
     document.getElementById('judul-modal-tugas').textContent = "Edit Tugas";
     document.getElementById('form-tugas-id').value = idTugas;
     document.getElementById('form-tugas-nama').value = namaTugas;
     
     let tgl = "";
     if (deadline && deadline !== "Tanpa Tenggat") {
-       tgl = deadline.split('T')[0];
+       tgl = String(deadline).split('T')[0];
     }
     document.getElementById('form-tugas-deadline').value = tgl;
     
@@ -1065,7 +1108,7 @@ async function prosesRegisterSso(e) {
     let matchedId = "";
     dataMatkulGlobal.forEach(row => {
       if(row[1]) {
-         selectEl.innerHTML += `<option value="${row[1]}">${row[1]} - ${row[2]}</option>`;
+         selectEl.innerHTML += `<option value="${escapeHtml_(row[1])}">${escapeHtml_(row[1])} - ${escapeHtml_(row[2])}</option>`;
          if (row[2] === namaMatkul) matchedId = row[1];
       }
     });
@@ -1074,9 +1117,11 @@ async function prosesRegisterSso(e) {
     document.getElementById('modal-form-tugas').classList.remove('hidden-view');
   }
 
-  function konfirmasiHapusTugas(idTugas, namaTugas) {
+  function konfirmasiHapusTugas(idTugas, namaTugasArg = '') {
     tempTugasIdHapus = idTugas;
-    document.getElementById('teks-konfirmasi-hapus-tugas').innerHTML = `Yakin ingin menghapus tugas <b class="text-slate-700 dark:text-slate-200">${namaTugas}</b> secara permanen?`;
+    const taskObj = dataTasksGlobal.find(t => String(t.id) === String(idTugas));
+    const namaTugas = taskObj ? taskObj.nama : namaTugasArg;
+    document.getElementById('teks-konfirmasi-hapus-tugas').innerHTML = `Yakin ingin menghapus tugas <b class="text-slate-700 dark:text-slate-200">${escapeHtml_(namaTugas)}</b> secara permanen?`;
     document.getElementById('modal-konfirmasi-hapus-tugas').classList.remove('hidden-view');
   }
 
@@ -1107,39 +1152,41 @@ async function prosesRegisterSso(e) {
   }
 
   function renderTasks(tasks) {
+    dataTasksGlobal = Array.isArray(tasks) ? tasks : [];
     let todoHtml = '', progHtml = '', doneHtml = '';
     let countTodo = 0, countProg = 0, countDone = 0;
 
-    tasks.forEach(t => {
+    dataTasksGlobal.forEach(t => {
+      const idAttr = escapeJsAttr_(t.id);
       const dateStr = t.deadline ? new Date(t.deadline).toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year: 'numeric'}) : 'Tanpa Tenggat';
       const badge = getDeadlineBadge(t.deadline);
       let actionBtn = '';
       if (t.status === 'To-Do') {
-        actionBtn = `<button onclick="moveTask('${t.id}', 'In Progress', this)" class="w-full mt-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold rounded-lg transition shadow-sm border border-blue-100">Mulai Kerjakan ▶</button>`;
+        actionBtn = `<button onclick="moveTask('${idAttr}', 'In Progress', this)" class="w-full mt-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold rounded-lg transition shadow-sm border border-blue-100">Mulai Kerjakan ▶</button>`;
       } else if (t.status === 'In Progress') {
-        actionBtn = `<button onclick="moveTask('${t.id}', 'Selesai', this)" class="w-full mt-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold rounded-lg transition shadow-sm border border-emerald-100">Tandai Selesai ✔</button>`;
+        actionBtn = `<button onclick="moveTask('${idAttr}', 'Selesai', this)" class="w-full mt-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold rounded-lg transition shadow-sm border border-emerald-100">Tandai Selesai ✔</button>`;
       } 
       const card = `
         <div class="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-slate-300 dark:hover:border-slate-600 transition duration-200 group relative">
           <div class="flex justify-between items-start mb-3">
-            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded uppercase tracking-wider">${t.matkul}</span>
+            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded uppercase tracking-wider">${escapeHtml_(t.matkul)}</span>
             <div class="flex items-center space-x-1">
               ${t.status !== 'Selesai' ? badge : ''}
-              <button onclick="bukaModalEditTugas('${t.id}', '${t.matkul}', '${t.nama}', '${t.deadline}')" class="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 p-1 rounded transition" title="Edit Tugas">
+              <button onclick="bukaModalEditTugas('${idAttr}')" class="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 p-1 rounded transition" title="Edit Tugas">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
               </button>
-              <button onclick="konfirmasiHapusTugas('${t.id}', '${t.nama}')" class="text-slate-400 hover:text-red-600 dark:hover:text-red-400 p-1 rounded transition" title="Hapus Tugas">
+              <button onclick="konfirmasiHapusTugas('${idAttr}')" class="text-slate-400 hover:text-red-600 dark:hover:text-red-400 p-1 rounded transition" title="Hapus Tugas">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
               </button>
             </div>
           </div>
-          <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm mb-2 leading-snug">${t.nama}</h4>
+          <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm mb-2 leading-snug">${escapeHtml_(t.nama)}</h4>
           <div class="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/60">
             <div class="flex items-center text-xs text-slate-500 dark:text-slate-400 font-medium">
               <svg class="w-4 h-4 mr-1.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-              ${dateStr}
+              ${escapeHtml_(dateStr)}
             </div>
-            ${t.url ? `<a href="${t.url}" target="_blank" title="Buka File" class="text-blue-500 hover:text-blue-700 bg-blue-50 dark:bg-blue-900/30 p-1.5 rounded-md transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg></a>` : ''}
+            ${t.url ? `<a href="${sanitizeUrl_(t.url)}" target="_blank" rel="noopener noreferrer" title="Buka File" class="text-blue-500 hover:text-blue-700 bg-blue-50 dark:bg-blue-900/30 p-1.5 rounded-md transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg></a>` : ''}
           </div>
           ${actionBtn}
         </div>
@@ -1193,10 +1240,10 @@ async function prosesRegisterSso(e) {
             <div class="flex items-start gap-4">
               <div class="w-1.5 h-10 bg-blue-500 rounded-full mt-0.5"></div>
               <div>
-                <h4 class="text-sm font-bold text-slate-800 dark:text-slate-200">${j.matkul}</h4>
+                <h4 class="text-sm font-bold text-slate-800 dark:text-slate-200">${escapeHtml_(j.matkul)}</h4>
                 <div class="flex items-center gap-4 mt-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  <span class="flex items-center text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>${j.waktu}</span>
-                  <span class="flex items-center"><svg class="w-3.5 h-3.5 mr-1 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.243-4.243a8 8 0 1111.314 0z"></path></svg>${j.ruangan}</span>
+                  <span class="flex items-center text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>${escapeHtml_(j.waktu)}</span>
+                  <span class="flex items-center"><svg class="w-3.5 h-3.5 mr-1 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.243-4.243a8 8 0 1111.314 0z"></path></svg>${escapeHtml_(rapikanTeksRuangan_(j.ruangan))}</span>
                 </div>
               </div>
             </div>
@@ -1217,8 +1264,8 @@ async function prosesRegisterSso(e) {
         radarHtml += `
           <div class="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg border border-slate-600/50 hover:bg-slate-700 transition">
             <div class="truncate pr-3">
-              <div class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold mb-0.5">${t.matkul}</div>
-              <div class="text-sm font-semibold truncate text-slate-200">${t.nama}</div>
+              <div class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold mb-0.5">${escapeHtml_(t.matkul)}</div>
+              <div class="text-sm font-semibold truncate text-slate-200">${escapeHtml_(t.nama)}</div>
             </div>
             <span class="text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap ${badgeStyle}">${textHari}</span>
           </div>
@@ -1243,8 +1290,8 @@ async function prosesRegisterSso(e) {
         eventHtml += `
           <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/30 rounded-lg border border-slate-100 dark:border-slate-700/50 hover:border-emerald-200 dark:hover:border-emerald-500/50 transition">
             <div class="truncate pr-3">
-              <div class="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold mb-0.5">${e.kategori}</div>
-              <div class="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">${e.nama}</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold mb-0.5">${escapeHtml_(e.kategori)}</div>
+              <div class="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">${escapeHtml_(e.nama)}</div>
             </div>
             <span class="text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap ${badgeStyle}">${textHari}</span>
           </div>
@@ -1255,7 +1302,12 @@ async function prosesRegisterSso(e) {
     updateAcademicBurnoutMeter(data);
   }
 
-  function bukaModalJadwal(id, matkul, waktu, ruangan) {
+  function bukaModalJadwal(id, matkulArg, waktuArg, ruanganArg) {
+    const row = dataMatkulGlobal.find(r => String(r[1]) === String(id));
+    const matkul = row ? (row[2] || '') : (matkulArg || '');
+    const waktu = row ? String(row[4] || '') : (waktuArg || '');
+    const ruangan = row ? rapikanTeksRuangan_(row[8]) : (ruanganArg || '');
+
     document.getElementById('edit-id-matkul').value = id;
     document.getElementById('teks-edit-matkul').textContent = matkul;
     document.getElementById('edit-waktu').value = waktu;
@@ -1309,55 +1361,56 @@ async function prosesRegisterSso(e) {
     let html = '';
     
     const ambilMenitMulai = (teksJadwal) => {
-  const m = String(teksJadwal || '').match(/(\d{1,2})[:.](\d{2})/);
-  return m ? (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) : 9999;
-};
+      const m = String(teksJadwal || '').match(/(\d{1,2})[:.](\d{2})/);
+      return m ? (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) : 9999;
+    };
 
-const jadwalHariTerurut = dataMatkulGlobal
-  .filter(row => row[1] && row[4] && row[4].toString().toLowerCase().includes(hariDipilih.toLowerCase()))
-  .sort((a, b) => ambilMenitMulai(a[4]) - ambilMenitMulai(b[4]));
+    const jadwalHariTerurut = dataMatkulGlobal
+      .filter(row => row[1] && row[4] && row[4].toString().toLowerCase().includes(hariDipilih.toLowerCase()))
+      .sort((a, b) => ambilMenitMulai(a[4]) - ambilMenitMulai(b[4]));
 
-jadwalHariTerurut.forEach(row => {
-  let idMatkul = row[1];
-  let namaMatkul = row[2];
-  let jadwal = row[4].toString();
-  let ruangan = rapikanTeksRuangan_(row[8]);
+    jadwalHariTerurut.forEach(row => {
+      let idMatkul = row[1];
+      let idAttr = escapeJsAttr_(idMatkul);
+      let namaMatkul = row[2];
+      let jadwal = row[4].toString();
+      let ruangan = rapikanTeksRuangan_(row[8]);
 
-  html += `
-    <div class="bg-white dark:bg-slate-800 p-5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between group">
-      <div>
-        <div class="flex justify-between items-start mb-2">
-          <span class="px-2 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 text-[10px] font-bold rounded uppercase tracking-wider">${idMatkul}</span>
-          <div class="flex space-x-1">
-            <button onclick="bukaModalJadwal('${idMatkul}', '${namaMatkul}', '${jadwal}', '${ruangan}')" class="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 bg-slate-50 dark:bg-slate-700/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 p-1.5 rounded transition" title="Edit Jadwal">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-            </button>
-            <button onclick="prosesHapusJadwal('${idMatkul}', '${namaMatkul}', this)" class="text-slate-400 hover:text-red-600 dark:hover:text-red-400 bg-slate-50 dark:bg-slate-700/50 hover:bg-red-100 dark:hover:bg-red-900/50 p-1.5 rounded transition" title="Hapus Jadwal">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-            </button>
+      html += `
+        <div class="bg-white dark:bg-slate-800 p-5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between group">
+          <div>
+            <div class="flex justify-between items-start mb-2">
+              <span class="px-2 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 text-[10px] font-bold rounded uppercase tracking-wider">${escapeHtml_(idMatkul)}</span>
+              <div class="flex space-x-1">
+                <button onclick="bukaModalJadwal('${idAttr}')" class="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 bg-slate-50 dark:bg-slate-700/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 p-1.5 rounded transition" title="Edit Jadwal">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                </button>
+                <button onclick="prosesHapusJadwal('${idAttr}', this)" class="text-slate-400 hover:text-red-600 dark:hover:text-red-400 bg-slate-50 dark:bg-slate-700/50 hover:bg-red-100 dark:hover:bg-red-900/50 p-1.5 rounded transition" title="Hapus Jadwal">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                </button>
+              </div>
+            </div>
+            <h3 class="text-lg font-bold text-slate-800 dark:text-slate-100 leading-tight mb-4">${escapeHtml_(namaMatkul)}</h3>
+          </div>
+          <div class="space-y-2 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-100 dark:border-slate-700">
+            <div class="flex items-center text-sm text-slate-600 dark:text-slate-400 font-medium">
+              <svg class="w-4 h-4 mr-2 text-blue-500 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+              ${escapeHtml_(jadwal)}
+            </div>
+            <div class="flex items-center text-sm text-slate-600 dark:text-slate-400 font-medium">
+              <svg class="w-4 h-4 mr-2 text-orange-500 dark:text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.243-4.243a8 8 0 1111.314 0z"></path></svg>
+              ${escapeHtml_(ruangan)}
+            </div>
           </div>
         </div>
-        <h3 class="text-lg font-bold text-slate-800 dark:text-slate-100 leading-tight mb-4">${namaMatkul}</h3>
-      </div>
-      <div class="space-y-2 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-100 dark:border-slate-700">
-        <div class="flex items-center text-sm text-slate-600 dark:text-slate-400 font-medium">
-          <svg class="w-4 h-4 mr-2 text-blue-500 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-          ${jadwal}
-        </div>
-        <div class="flex items-center text-sm text-slate-600 dark:text-slate-400 font-medium">
-          <svg class="w-4 h-4 mr-2 text-orange-500 dark:text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.243-4.243a8 8 0 1111.314 0z"></path></svg>
-          ${ruangan}
-        </div>
-      </div>
-    </div>
-  `;
-});
+      `;
+    });
 
     if (html === '') {
-      html = `<div class="col-span-1 md:col-span-2 text-center text-sm font-medium text-slate-400 py-12 bg-slate-50 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">Tidak ada kelas di hari ${hariDipilih}.</div>`;
+      html = `<div class="col-span-1 md:col-span-2 text-center text-sm font-medium text-slate-400 py-12 bg-slate-50 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">Tidak ada kelas di hari ${escapeHtml_(hariDipilih)}.</div>`;
     }
     container.innerHTML = html;
-  } 
+  }
 
   function bukaModalTambahJadwal() {
     const selectEl = document.getElementById('tambah-id-matkul');
@@ -1419,10 +1472,14 @@ jadwalHariTerurut.forEach(row => {
       .updateJadwalMatkul(id, teksWaktu, ruangan, currentUserId);
   }
 
-  function prosesHapusJadwal(idMatkul, namaMatkul, btn) {
+  function prosesHapusJadwal(idMatkul, namaMatkulOrBtn, maybeBtn) {
+    const btn = (typeof namaMatkulOrBtn === 'object' && namaMatkulOrBtn !== null) ? namaMatkulOrBtn : maybeBtn;
+    const row = dataMatkulGlobal.find(r => String(r[1]) === String(idMatkul));
+    const namaMatkul = row ? (row[2] || '') : (typeof namaMatkulOrBtn === 'string' ? namaMatkulOrBtn : '');
+
     tempHapusIdMatkul = idMatkul;
     tempHapusBtnElement = btn;
-    document.getElementById('teks-konfirmasi-hapus').innerHTML = `Yakin ingin menghapus jadwal untuk mata kuliah <b class="text-slate-700 dark:text-slate-200">${namaMatkul}</b>?<br><br><span class="text-xs">(Data folder dan tugas tidak terhapus)</span>`;
+    document.getElementById('teks-konfirmasi-hapus').innerHTML = `Yakin ingin menghapus jadwal untuk mata kuliah <b class="text-slate-700 dark:text-slate-200">${escapeHtml_(namaMatkul)}</b>?<br><br><span class="text-xs">(Data folder dan tugas tidak terhapus)</span>`;
     document.getElementById('modal-konfirmasi-hapus').classList.remove('hidden-view');
   }
 
@@ -1628,6 +1685,7 @@ jadwalHariTerurut.forEach(row => {
 
     let html = '';
     eventsToRender.forEach(ev => {
+      const idAttr = escapeJsAttr_(ev.id);
       let dateStr = ev.tanggal ? new Date(ev.tanggal).toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year: 'numeric'}) : '-';
       if (ev.tanggalSelesai) {
         let dateEndStr = new Date(ev.tanggalSelesai).toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year: 'numeric'});
@@ -1640,42 +1698,37 @@ jadwalHariTerurut.forEach(row => {
       
       let statusStyle = (ev.status === 'Selesai' || ev.status === 'Selesai / Arsip') ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400';
 
-      // --- LOGIKA MEDIA & BANNER DITAMBAHKAN DI SINI ---
       const fallbackStr = `<div class="flex flex-col items-center text-slate-400"><svg class="w-10 h-10 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg><span class="text-xs font-bold">Lihat PDF</span></div>`;
       const fallbackEncoded = encodeURIComponent(fallbackStr);
       
       const rawPamflet = String(ev.urlPamflet || '').trim();
       const matchDriveImg = rawPamflet.match(/(?:\/d\/|[?&]id=)([a-zA-Z0-9_-]{15,})/);
-      const srcGambar = matchDriveImg ? `https://drive.google.com/thumbnail?id=${matchDriveImg[1]}&sz=w800` : rawPamflet;
+      const srcGambar = matchDriveImg ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(matchDriveImg[1])}&sz=w800` : sanitizeUrl_(rawPamflet);
       
       const mediaBannerHtml = srcGambar
         ? `<img src="${srcGambar}" onerror="this.outerHTML=decodeURIComponent('${fallbackEncoded}')" class="w-full h-full object-cover group-hover:scale-105 transition duration-500 relative z-10">`
         : `<div class="flex flex-col items-center justify-center text-center px-4 text-slate-500 dark:text-slate-400">
-             <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 mb-1.5">${ev.isGlobal ? 'Rekomendasi Kelakon.edu' : ev.kategori}</span>
+             <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 mb-1.5">${ev.isGlobal ? 'Rekomendasi Kelakon.edu' : escapeHtml_(ev.kategori)}</span>
              <span class="text-xs font-semibold">Info Kegiatan</span>
            </div>`;
 
-      // Tombol aksi disembunyikan jika event bersifat global (isGlobal)
       const tombolAksiHtml = ev.isGlobal 
         ? '' 
         : `<div class="absolute top-3 right-3 flex space-x-2 z-20">
-             <button onclick="bukaModalEditEvent('${ev.id}'); event.stopPropagation();" class="bg-amber-500 hover:bg-amber-600 text-white p-2 rounded-lg shadow-sm transition" title="Edit Event">
+             <button onclick="bukaModalEditEvent('${idAttr}'); event.stopPropagation();" class="bg-amber-500 hover:bg-amber-600 text-white p-2 rounded-lg shadow-sm transition" title="Edit Event">
                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
              </button>
-             <button onclick="hapusEvent('${ev.id}', this); event.stopPropagation();" class="bg-red-500 hover:bg-red-600 text-white p-2 rounded-lg shadow-sm transition" title="Hapus Event">
+             <button onclick="hapusEvent('${idAttr}', this); event.stopPropagation();" class="bg-red-500 hover:bg-red-600 text-white p-2 rounded-lg shadow-sm transition" title="Hapus Event">
                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
              </button>
            </div>`;
-      // --- AKHIR LOGIKA MEDIA ---
 
       html += `
         <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden hover:shadow-md hover:border-emerald-300 dark:hover:border-emerald-600 transition duration-300 group flex flex-col h-full relative">
           
-          <div class="h-48 bg-slate-100 dark:bg-slate-900 overflow-hidden relative border-b border-slate-200 dark:border-slate-700 flex items-center justify-center cursor-pointer" onclick="bukaModalPamflet('${ev.urlPamflet}')" title="Klik untuk lihat preview">
+          <div class="h-48 bg-slate-100 dark:bg-slate-900 overflow-hidden relative border-b border-slate-200 dark:border-slate-700 flex items-center justify-center cursor-pointer" onclick="bukaModalPamflet('${escapeJsAttr_(rawPamflet)}')" title="Klik untuk lihat preview">
             ${tombolAksiHtml}
-
             ${mediaBannerHtml}
-            
             <div class="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/30 transition duration-300 flex items-center justify-center z-10">
               <span class="opacity-0 group-hover:opacity-100 bg-slate-900/70 text-white text-xs font-bold px-3 py-1.5 rounded-full backdrop-blur-sm transition duration-300 flex items-center scale-95 group-hover:scale-100">
                 <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
@@ -1686,28 +1739,28 @@ jadwalHariTerurut.forEach(row => {
           
           <div class="p-5 flex flex-col flex-grow">
             <div class="flex items-center justify-between mb-3">
-              <span class="px-2.5 py-1 text-[10px] font-bold rounded-md ${colorCat}">${ev.kategori}</span>
-              <span class="text-[10px] font-bold ${statusStyle} uppercase tracking-wider">${ev.status}</span>
+              <span class="px-2.5 py-1 text-[10px] font-bold rounded-md ${colorCat}">${escapeHtml_(ev.kategori)}</span>
+              <span class="text-[10px] font-bold ${statusStyle} uppercase tracking-wider">${escapeHtml_(ev.status)}</span>
             </div>
-            <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm leading-snug mb-4">${ev.nama}</h4>
+            <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm leading-snug mb-4">${escapeHtml_(ev.nama)}</h4>
             
             <div class="mt-auto space-y-2 text-xs text-slate-600 dark:text-slate-400 font-medium bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-100 dark:border-slate-700">
               <div class="flex items-start">
                 <svg class="w-3.5 h-3.5 mr-2 text-blue-500 dark:text-blue-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                ${dateStr}
+                ${escapeHtml_(dateStr)}
               </div>
               <div class="flex items-start">
                 <svg class="w-3.5 h-3.5 mr-2 text-orange-500 dark:text-orange-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.243-4.243a8 8 0 1111.314 0z"></path></svg>
-                <span class="line-clamp-2">${ev.waktuTempat}</span>
+                <span class="line-clamp-2">${escapeHtml_(ev.waktuTempat)}</span>
               </div>
             </div>
             
             <div class="mt-4 flex gap-2">
-              ${ev.linkDaftar ? `<a href="${ev.linkDaftar}" target="_blank" class="flex-1 flex items-center justify-center py-2 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[11px] font-bold rounded-lg transition border border-blue-200 dark:border-blue-800"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>Link</a>` : ''}
+              ${ev.linkDaftar ? `<a href="${sanitizeUrl_(ev.linkDaftar)}" target="_blank" rel="noopener noreferrer" class="flex-1 flex items-center justify-center py-2 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[11px] font-bold rounded-lg transition border border-blue-200 dark:border-blue-800"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>Link</a>` : ''}
               
-              ${(ev.status === 'Akan Datang' && !ev.isGlobal) ? `<button onclick="ubahStatusEvent('${ev.id}', 'Berlangsung', this)" class="flex-1 flex items-center justify-center py-2 bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-800/50 text-blue-700 dark:text-blue-400 text-[11px] font-bold rounded-lg transition border border-blue-200 dark:border-blue-800/50">▶ Mulai</button>` : ''}
+              ${(ev.status === 'Akan Datang' && !ev.isGlobal) ? `<button onclick="ubahStatusEvent('${idAttr}', 'Berlangsung', this)" class="flex-1 flex items-center justify-center py-2 bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-800/50 text-blue-700 dark:text-blue-400 text-[11px] font-bold rounded-lg transition border border-blue-200 dark:border-blue-800/50">▶ Mulai</button>` : ''}
               
-              ${(ev.status === 'Berlangsung' && !ev.isGlobal) ? `<button onclick="ubahStatusEvent('${ev.id}', 'Selesai', this)" class="flex-1 flex items-center justify-center py-2 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-800/50 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold rounded-lg transition border border-emerald-200 dark:border-emerald-800/50"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>Selesai</button>` : ''}
+              ${(ev.status === 'Berlangsung' && !ev.isGlobal) ? `<button onclick="ubahStatusEvent('${idAttr}', 'Selesai', this)" class="flex-1 flex items-center justify-center py-2 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-800/50 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold rounded-lg transition border border-emerald-200 dark:border-emerald-800/50"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>Selesai</button>` : ''}
             </div>
           </div>
         </div>
@@ -1802,7 +1855,7 @@ function tutupModalPamflet() {
     const ev = dataEventsGlobal.find(e => e.id === id);
     let namaEv = ev ? ev.nama : "Kegiatan ini";
     
-    document.getElementById('teks-konfirmasi-hapus-event').innerHTML = `Yakin ingin menghapus <b class="text-slate-700 dark:text-slate-200">${namaEv}</b> secara permanen?`;
+    document.getElementById('teks-konfirmasi-hapus-event').innerHTML = `Yakin ingin menghapus <b class="text-slate-700 dark:text-slate-200">${escapeHtml_(namaEv)}</b> secara permanen?`;
     document.getElementById('modal-konfirmasi-hapus-event').classList.remove('hidden-view');
   }
 
@@ -1890,15 +1943,12 @@ function tutupModalPamflet() {
     let html = '';
     let jumlahAgenda = 0;
 
-    // 1. Ubah teks header kotak agar sesuai dengan dropdown sidebar
     const judulEl = document.getElementById('judul-kalender-aktif');
     if (judulEl) judulEl.textContent = "Agenda " + semesterAktif;
 
-    // 2. Looping data
     data.forEach(item => {
-      // FILTER KRUSIAL: Hanya render jika semester di data SAMA DENGAN semester di Sidebar
       if (item.semester === semesterAktif) {
-        
+        const idAttr = escapeJsAttr_(item.id);
         let isPenting = item.tipe.toLowerCase() === 'penting';
         let titleClass = isPenting ? 'text-sm font-bold text-red-600 dark:text-red-400' : 'text-sm font-semibold text-slate-700 dark:text-slate-200';
         let dateClass = isPenting ? 'text-[11px] font-bold text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-900/30 px-2 py-0.5 rounded mt-1.5 inline-block' : 'text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700/50 px-2 py-0.5 rounded mt-1.5 inline-block';
@@ -1911,16 +1961,16 @@ function tutupModalPamflet() {
 
         let actionBtns = `
           <div class="flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity ml-3 shrink-0">
-            <button onclick="bukaModalEditKalender('${item.id}')" class="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 p-1.5 bg-slate-100 hover:bg-blue-50 rounded-lg dark:bg-slate-800 dark:hover:bg-blue-900/30 transition" title="Edit Agenda"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg></button>
-            <button onclick="konfirmasiHapusKalender('${item.id}', '${item.kegiatan}')" class="text-slate-400 hover:text-red-600 dark:hover:text-red-400 p-1.5 bg-slate-100 hover:bg-red-50 rounded-lg dark:bg-slate-800 dark:hover:bg-red-900/30 transition" title="Hapus Agenda"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>
+            <button onclick="bukaModalEditKalender('${idAttr}')" class="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 p-1.5 bg-slate-100 hover:bg-blue-50 rounded-lg dark:bg-slate-800 dark:hover:bg-blue-900/30 transition" title="Edit Agenda"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg></button>
+            <button onclick="konfirmasiHapusKalender('${idAttr}')" class="text-slate-400 hover:text-red-600 dark:hover:text-red-400 p-1.5 bg-slate-100 hover:bg-red-50 rounded-lg dark:bg-slate-800 dark:hover:bg-red-900/30 transition" title="Hapus Agenda"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>
           </div>
         `;
 
         html += `
           <div class="flex justify-between items-start border-b border-slate-100 dark:border-slate-700/50 pb-3 mb-3 last:border-0 last:pb-0 last:mb-0 group hover:bg-slate-50 dark:hover:bg-slate-700/20 p-2 -mx-2 rounded-lg transition duration-200">
             <div class="flex-1">
-               <span class="${titleClass} block leading-snug">${item.kegiatan}</span>
-               <span class="${dateClass}">${teksTanggal}</span>
+               <span class="${titleClass} block leading-snug">${escapeHtml_(item.kegiatan)}</span>
+               <span class="${dateClass}">${escapeHtml_(teksTanggal)}</span>
             </div>
             ${actionBtns}
           </div>
@@ -1929,10 +1979,9 @@ function tutupModalPamflet() {
       }
     });
 
-    // 3. Tampilkan ke dalam 1 kontainer
     const container = document.getElementById('kalender-container-aktif');
     if (jumlahAgenda === 0) {
-       container.innerHTML = `<div class="text-sm text-slate-400 italic text-center py-12 flex flex-col items-center"><svg class="w-12 h-12 mb-3 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>Belum ada agenda untuk ${semesterAktif}</div>`;
+       container.innerHTML = `<div class="text-sm text-slate-400 italic text-center py-12 flex flex-col items-center"><svg class="w-12 h-12 mb-3 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>Belum ada agenda untuk ${escapeHtml_(semesterAktif)}</div>`;
     } else {
        container.innerHTML = html;
     }
@@ -2002,9 +2051,11 @@ function tutupModalPamflet() {
     }
   }
 
-  function konfirmasiHapusKalender(id, kegiatan) {
+  function konfirmasiHapusKalender(id, kegiatanArg = '') {
     tempKalenderIdHapus = id;
-    document.getElementById('teks-konfirmasi-hapus-kalender').innerHTML = `Yakin ingin menghapus <b class="text-slate-700 dark:text-slate-200">${kegiatan}</b> dari Kalender?`;
+    const item = dataKalenderGlobal.find(k => String(k.id) === String(id));
+    const kegiatan = item ? (item.kegiatan || '') : kegiatanArg;
+    document.getElementById('teks-konfirmasi-hapus-kalender').innerHTML = `Yakin ingin menghapus <b class="text-slate-700 dark:text-slate-200">${escapeHtml_(kegiatan)}</b> dari Kalender?`;
     document.getElementById('modal-konfirmasi-hapus-kalender').classList.remove('hidden-view');
   }
 
@@ -2372,9 +2423,7 @@ function rapikanTeksRuangan_(ruang) {
   
   const toast = document.createElement('div');
   toast.className = `${bgClass} text-white px-4 py-3 rounded-lg shadow-lg text-sm font-semibold transform transition-all duration-300 translate-y-10 opacity-0 flex items-center gap-2`;
-  toast.innerHTML = `
-    <span>${pesan}</span>
-  `;
+  toast.innerHTML = `<span>${escapeHtml_(pesan)}</span>`;
 
   toastContainer.appendChild(toast);
 
@@ -2598,13 +2647,13 @@ function filterDaftarKampusProfil(cariSemuaProvinsi = false) {
 
   const batas = hasil.slice(0, 60);
   let html = batas.map(k => {
-    const namaAman = k.nama.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    const provAman = (k._provinsi || prov || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    const ketSingkat = k.singkatan ? `<span class="ml-1.5 text-[10px] font-bold text-blue-600 dark:text-blue-400">(${k.singkatan})</span>` : '';
-    const labelProv = k._provinsi ? `<span class="block text-[10px] text-slate-400 mt-0.5">Provinsi: ${k._provinsi}</span>` : '';
+    const namaAman = escapeJsAttr_(k.nama);
+    const provAman = escapeJsAttr_(k._provinsi || prov || '');
+    const ketSingkat = k.singkatan ? `<span class="ml-1.5 text-[10px] font-bold text-blue-600 dark:text-blue-400">(${escapeHtml_(k.singkatan)})</span>` : '';
+    const labelProv = k._provinsi ? `<span class="block text-[10px] text-slate-400 mt-0.5">Provinsi: ${escapeHtml_(k._provinsi)}</span>` : '';
     return `
       <button type="button" onclick="pilihKampusDariDaftar('${namaAman}', '${provAman}')" class="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition block">
-        <div>${k.nama}${ketSingkat}</div>
+        <div>${escapeHtml_(k.nama)}${ketSingkat}</div>
         ${labelProv}
       </button>
     `;

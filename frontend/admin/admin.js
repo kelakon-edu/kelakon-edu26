@@ -219,6 +219,24 @@ function escapeHtml_(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+function escapeJsAttr_(str) {
+  return String(str ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
+}
+
+function sanitizeUrl_(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  if (/^(javascript|data|vbscript):/i.test(raw)) return '#';
+  if (/^https?:\/\//i.test(raw) || raw.startsWith('/')) return escapeHtml_(raw);
+  return 'https://' + escapeHtml_(raw);
+}
 
 function rapikanJamTampilan_(val) {
   const str = String(val || '07:00').replace(/^'/, '').trim();
@@ -523,7 +541,7 @@ function renderPetaDanSebaranGeografis_() {
     } else {
       provContainer.innerHTML = semuaEntri.map(([namaProv, jml]) => {
         const aktif = provinsiTerpilihAdmin === namaProv;
-        const namaAman = namaProv.replace(/'/g, "\\'");
+        const namaAman = escapeJsAttr_(namaProv);
         const klikAttr = namaProv === 'Belum diatur' ? '' : `onclick="pilihFilterProvinsiAdmin('${namaAman}')"`;
         const boxClass = aktif
           ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-400 dark:border-blue-500'
@@ -715,8 +733,8 @@ function renderTabelUser_(daftar) {
           <div class="text-[11px] text-slate-400 mt-0.5">Daftar: ${escapeHtml_(u.createdAtText)}</div>
         </td>
         <td class="p-4 text-right">
-          <button type="button" onclick="bukaModalKelola('${escapeHtml_(u.id)}')" class="px-3 py-1.5 bg-slate-100 hover:bg-blue-50 dark:bg-slate-700 dark:hover:bg-blue-900/30 text-slate-700 hover:text-blue-700 dark:text-slate-200 dark:hover:text-blue-300 text-xs font-semibold rounded-lg transition">
-            Atur
+          <button type="button" onclick="bukaModalKelola('${escapeJsAttr_(u.id)}')" class="px-3 py-1.5 bg-slate-100 hover:bg-blue-50 dark:bg-slate-700 dark:hover:bg-blue-900/30 text-slate-700 hover:text-blue-700 dark:text-slate-200 dark:hover:text-blue-300 text-xs font-semibold rounded-lg transition">
+           Atur
           </button>
         </td>
       </tr>
@@ -953,8 +971,8 @@ function renderTabelKurasi_(daftar) {
   tbody.innerHTML = daftar.map(ev => {
     const tgl = ev.tanggal ? new Date(ev.tanggal).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
     const linkHtml = ev.linkDaftar
-      ? `<a href="${escapeHtml_(ev.linkDaftar)}" target="_blank" class="text-blue-600 dark:text-blue-400 font-semibold hover:underline">Buka Tautan</a>`
-      : '<span class="text-slate-400">-</span>';
+  ? `<a href="${sanitizeUrl_(ev.linkDaftar)}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 font-semibold hover:underline">Buka Tautan</a>`
+  : '<span class="text-slate-400">-</span>';
 
     return `
       <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition">
@@ -963,8 +981,8 @@ function renderTabelKurasi_(daftar) {
         <td class="p-4 text-slate-600 dark:text-slate-300">${escapeHtml_(tgl)} • ${escapeHtml_(ev.waktuTempat)}</td>
         <td class="p-4">${linkHtml}</td>
         <td class="p-4 text-right">
-          <button type="button" onclick="hapusEventKurasi('${escapeHtml_(ev.id)}')" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 text-xs font-semibold rounded-lg transition">
-            Hapus
+          <button type="button" onclick="hapusEventKurasi('${escapeJsAttr_(ev.id)}')" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 text-xs font-semibold rounded-lg transition">
+          Hapus
           </button>
         </td>
       </tr>

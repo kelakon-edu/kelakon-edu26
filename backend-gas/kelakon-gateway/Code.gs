@@ -18,6 +18,78 @@ function verifikasiTokenGoogle_(accessToken) {
   }
 }
 
+function resolusiUserV1_(emailUser, claimedIdUser) {
+  if (!emailUser) throw new Error('Sesi email tidak terdeteksi.');
+  const users = panggilAPI('BACA_SHEET', 'USERS').data || [];
+  const emailLower = String(emailUser).trim().toLowerCase();
+  const claimed = String(claimedIdUser || '').trim();
+
+  let idPemilikEmail = '';
+  let statusAkun = '';
+  let pemilikClaimedId = '';
+
+  for (let i = 1; i < users.length; i++) {
+    const rowId = String(users[i][0] || '').trim();
+    const rowEmail = String(users[i][2] || '').trim().toLowerCase();
+    const rowStatus = String(users[i][4] || '').trim().toUpperCase();
+
+    if (rowEmail === emailLower) {
+      idPemilikEmail = rowId;
+      statusAkun = rowStatus;
+    }
+    if (claimed && rowId === claimed) {
+      pemilikClaimedId = rowEmail;
+    }
+  }
+
+  if (idPemilikEmail) {
+    if (statusAkun === 'DITOLAK' || statusAkun === 'NONAKTIF') {
+      throw new Error('Akses ditolak: Status akun Anda ' + statusAkun + '.');
+    }
+    if (claimed && claimed !== idPemilikEmail) {
+      throw new Error('Akses ditolak: ID pengguna tidak sesuai dengan sesi login.');
+    }
+    return idPemilikEmail;
+  }
+
+  // Jalur aman untuk akun V2 (Firestore) yang tidak tercatat di sheet USERS lama
+  if (!claimed) {
+    throw new Error('Akses ditolak: ID pengguna wajib disertakan.');
+  }
+  if (pemilikClaimedId && pemilikClaimedId !== emailLower) {
+    throw new Error('Akses ditolak: ID pengguna milik akun lain.');
+  }
+  return claimed;
+}
+
+function cekAksesDanBatasAi_(emailUser, teksInput) {
+  if (!emailUser) throw new Error('Sesi login diperlukan untuk menggunakan Asisten Belajar AI.');
+  if (String(teksInput || '').length > 8000) {
+    throw new Error('Teks terlalu panjang (maksimal 8.000 karakter per permintaan).');
+  }
+
+  const users = panggilAPI('BACA_SHEET', 'USERS').data || [];
+  const emailLower = String(emailUser).trim().toLowerCase();
+  for (let i = 1; i < users.length; i++) {
+    const rowEmail = String(users[i][2] || '').trim().toLowerCase();
+    if (rowEmail === emailLower) {
+      const status = String(users[i][4] || '').trim().toUpperCase();
+      if (status === 'DITOLAK' || status === 'NONAKTIF') {
+        throw new Error('Akses ditolak: Akun Anda tidak aktif.');
+      }
+      break;
+    }
+  }
+
+  const cache = CacheService.getScriptCache();
+  const rateKey = 'KLK_AI_RATE_' + Utilities.base64EncodeWebSafe(emailLower).slice(0, 40);
+  const hitSaatIni = Number(cache.get(rateKey) || 0);
+  if (hitSaatIni >= 25) {
+    throw new Error('Batas penggunaan Asisten AI tercapai (maksimal 25 permintaan per jam). Silakan coba lagi nanti.');
+  }
+  cache.put(rateKey, String(hitSaatIni + 1), 3600);
+}
+
 function panggilAPI(aksi, sheetName, opsiTambahan = {}) {
   const props = PropertiesService.getScriptProperties();
   const dbApiUrl = props.getProperty('DB_API_URL');
@@ -73,19 +145,19 @@ function doPost(e) {
         hasil = getPengumumanGlobal();
         break;
       case 'getMatkulData':
-        hasil = getMatkulData(args[0] || payload.semesterAktif, args[1] || payload.idUser);
+        hasil = getMatkulData(args[0] || payload.semesterAktif, args[1] || payload.idUser, emailUser);
         break;
       case 'tambahMatkulBaru':
-        hasil = tambahMatkulBaru(args[0], args[1], args[2], accessToken);
+        hasil = tambahMatkulBaru(args[0], args[1], args[2], accessToken, emailUser);
         break;
       case 'updateJadwalMatkul':
-        hasil = updateJadwalMatkul(args[0], args[1], args[2], args[3]);
+        hasil = updateJadwalMatkul(args[0], args[1], args[2], args[3], emailUser);
         break;
       case 'hapusJadwal':
-        hasil = hapusJadwal(args[0], args[1]);
+        hasil = hapusJadwal(args[0], args[1], emailUser);
         break;
       case 'getDashboardExtras':
-        hasil = getDashboardExtras(args[0] || payload.semesterAktif, args[1] || payload.idUser);
+        hasil = getDashboardExtras(args[0] || payload.semesterAktif, args[1] || payload.idUser, emailUser);
         break;
       case 'getFolderFiles':
         hasil = getFolderFiles(args[0], accessToken);
@@ -94,70 +166,70 @@ function doPost(e) {
         hasil = createNewDoc(args[0], args[1], accessToken);
         break;
       case 'uploadTaskFile':
-        hasil = uploadTaskFile(args[0], accessToken);
+        hasil = uploadTaskFile(args[0], accessToken, emailUser);
         break;
       case 'getTaskData':
-        hasil = getTaskData(args[0], args[1]);
+        hasil = getTaskData(args[0], args[1], emailUser);
         break;
       case 'updateTaskStatus':
-        hasil = updateTaskStatus(args[0], args[1], args[2]);
+        hasil = updateTaskStatus(args[0], args[1], args[2], emailUser);
         break;
       case 'tambahTugasManual':
-        hasil = tambahTugasManual(args[0], args[1], args[2], args[3], args[4]);
+        hasil = tambahTugasManual(args[0], args[1], args[2], args[3], args[4], emailUser);
         break;
       case 'editTugas':
-        hasil = editTugas(args[0], args[1], args[2], args[3], args[4]);
+        hasil = editTugas(args[0], args[1], args[2], args[3], args[4], emailUser);
         break;
       case 'hapusTugas':
-        hasil = hapusTugas(args[0], args[1]);
+        hasil = hapusTugas(args[0], args[1], emailUser);
         break;
       case 'getEventData':
-        hasil = getEventData(args[0]);
+        hasil = getEventData(args[0], emailUser);
         break;
       case 'uploadEvent':
-        hasil = uploadEvent(args[0], accessToken);
+        hasil = uploadEvent(args[0], accessToken, emailUser);
         break;
       case 'deleteEvent':
-        hasil = deleteEvent(args[0], args[1]);
+        hasil = deleteEvent(args[0], args[1], emailUser);
         break;
       case 'updateEventStatus':
-        hasil = updateEventStatus(args[0], args[1], args[2]);
+        hasil = updateEventStatus(args[0], args[1], args[2], emailUser);
         break;
       case 'editEvent':
-        hasil = editEvent(args[0], args[1], args[2], args[3], args[4], args[5]);
+        hasil = editEvent(args[0], args[1], args[2], args[3], args[4], args[5], emailUser);
         break;
       case 'getKalenderData':
-        hasil = getKalenderData(args[0]);
+        hasil = getKalenderData(args[0], emailUser);
         break;
       case 'simpanKalenderBaru':
-        hasil = simpanKalenderBaru(args[0], args[1], args[2], args[3], args[4], args[5], args[6]);
+        hasil = simpanKalenderBaru(args[0], args[1], args[2], args[3], args[4], args[5], args[6], emailUser);
         break;
       case 'updateKalender':
-        hasil = updateKalender(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
+        hasil = updateKalender(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], emailUser);
         break;
       case 'hapusKalender':
-        hasil = hapusKalender(args[0], args[1]);
+        hasil = hapusKalender(args[0], args[1], emailUser);
         break;
       case 'sinkronKeGoogleCalendar':
-        hasil = sinkronKeGoogleCalendar(args[0], accessToken);
+        hasil = sinkronKeGoogleCalendar(args[0], accessToken, emailUser);
         break;
       case 'getProfilData':
-        hasil = getProfilData(args[0] || payload.idUser);
+        hasil = getProfilData(args[0] || payload.idUser, emailUser);
         break;
       case 'getProfilUserAktif':
         hasil = getProfilUserAktif(emailUser);
         break;
       case 'simpanProfilData':
-        hasil = simpanProfilData(args[0]);
+        hasil = simpanProfilData(args[0], emailUser);
         break;
       case 'cekKuotaDrive':
         hasil = cekKuotaDrive(accessToken);
         break;
       case 'getTutorData':
-        hasil = getTutorData(args[0], args[1]);
+        hasil = getTutorData(args[0], args[1], emailUser);
         break;
       case 'tanyaAsistenAi':
-        hasil = tanyaAsistenAi(args[0], args[1], args[2]);
+        hasil = tanyaAsistenAi(args[0], args[1], args[2], emailUser);
         break;
       case 'getAdminDashboardData':
         hasil = getAdminDashboardData(emailUser);
@@ -177,7 +249,6 @@ function doPost(e) {
       case 'adminTambahEventKurasi':
         hasil = adminTambahEventKurasi(emailUser, args[0]);
         break;
-      
       default:
         throw new Error('Action tidak dikenali di Gateway: ' + payload.action);
     }
@@ -282,17 +353,29 @@ function inisialisasiAwal(emailActive) {
 }
 
 function daftarPenggunaSso(nama, wa, pin, emailActive) {
+  if (!emailActive) throw new Error('Email Google tidak terdeteksi.');
+  const namaBersih = String(nama || '').trim();
+  if (namaBersih.length < 2) throw new Error('Nama lengkap wajib diisi.');
+
+  const cekAda = inisialisasiAwal(emailActive);
+  if (cekAda.status !== 'UNREGISTERED') {
+    throw new Error('Email ini sudah terdaftar di sistem (' + cekAda.status + ').');
+  }
+
   const newId = "USR-" + new Date().getTime();
-  const pinFinal = pin || "123456";
+  const pinStr = String(pin || '').trim();
+  const pinFinal = /^\d{6}$/.test(pinStr) ? pinStr : "123456";
+  const waBersih = String(wa || '').replace(/^'/, '').trim();
+
   panggilAPI("TAMBAH_BARIS", "USERS", {
-    dataBaris: [newId, nama, emailActive, "'" + wa, "AKTIF", "", "USER", pinFinal]
+    dataBaris: [newId, namaBersih, emailActive, waBersih ? "'" + waBersih : "", "AKTIF", "", "USER", "'" + pinFinal]
   });
   return {
     status: "AKTIF",
     message: "Pendaftaran berhasil! Akun Anda langsung aktif.",
     userData: {
       id: newId,
-      nama: nama,
+      nama: namaBersih,
       email: emailActive,
       folderId: "",
       role: "USER",
@@ -460,7 +543,8 @@ function getPengumumanGlobal() {
 // =========================================================================
 // MODUL MATKUL & DASHBOARD
 // =========================================================================
-function getMatkulData(semesterAktif, idUser) {
+function getMatkulData(semesterAktif, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   semesterAktif = semesterAktif || 'Semester 1';
   const data = panggilAPI("BACA_SHEET", "MATA_KULIAH").data;
   if (!data || data.length === 0) return [];
@@ -476,7 +560,8 @@ function getMatkulData(semesterAktif, idUser) {
   });
 }
 
-function tambahMatkulBaru(formData, idUser, semesterAktif, accessToken) {
+function tambahMatkulBaru(formData, idUser, semesterAktif, accessToken, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   if (!idUser) throw new Error("Akses ditolak: User belum login.");
   semesterAktif = semesterAktif || 'Semester 1';
   const idMatkul = "MK-" + Utilities.formatDate(new Date(), "GMT+7", "yyyyMMddHHmmss");
@@ -490,7 +575,8 @@ function tambahMatkulBaru(formData, idUser, semesterAktif, accessToken) {
   return { success: true, message: "Mata Kuliah berhasil ditambahkan ke Database & Drive pribadi Anda!" };
 }
 
-function updateJadwalMatkul(idMatkul, waktuBaru, ruanganBaru, idUser) {
+function updateJadwalMatkul(idMatkul, waktuBaru, ruanganBaru, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const data = panggilAPI("BACA_SHEET", "MATA_KULIAH").data;
   for (let i = 1; i < data.length; i++) {
     if (data[i][1] === idMatkul && data[i][0] === idUser) {
@@ -503,7 +589,8 @@ function updateJadwalMatkul(idMatkul, waktuBaru, ruanganBaru, idUser) {
   throw new Error("Mata kuliah tidak ditemukan.");
 }
 
-function hapusJadwal(idMatkul, idUser) {
+function hapusJadwal(idMatkul, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const data = panggilAPI("BACA_SHEET", "MATA_KULIAH").data;
   for (let i = 1; i < data.length; i++) {
     if (data[i][1] === idMatkul && data[i][0] === idUser) {
@@ -516,7 +603,8 @@ function hapusJadwal(idMatkul, idUser) {
   throw new Error("Mata kuliah tidak ditemukan.");
 }
 
-function getDashboardExtras(semesterAktif, idUser) {
+function getDashboardExtras(semesterAktif, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   semesterAktif = semesterAktif || 'Semester 1';
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const hariIni = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"][today.getDay()];
@@ -627,9 +715,9 @@ function createNewDoc(folderId, docTitle, accessToken) {
   return doc.webViewLink || ('https://docs.google.com/document/d/' + doc.id + '/edit');
 }
 
-function uploadTaskFile(formObject, accessToken) {
+function uploadTaskFile(formObject, accessToken, emailUser) {
   if (!formObject.idUser) throw new Error("Akses ditolak. Silakan login ulang.");
-  let fileUrl = formObject.linkDrive || "";
+  formObject.idUser = resolusiUserV1_(emailUser, formObject.idUser);
 
   if (formObject.fileData) {
     const base64Data = formObject.fileData.split(',')[1];
@@ -650,7 +738,8 @@ function uploadTaskFile(formObject, accessToken) {
   return "File berhasil diunggah ke Drive pribadi Anda!";
 }
 
-function getTaskData(semesterAktif, idUser) {
+function getTaskData(semesterAktif, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const db = panggilAPI("BACA_BANYAK_SHEET", "", { sheetNames: ["MATA_KULIAH", "TUGAS_MATERI"] }).data;
   const mapMatkul = {};
   if (db["MATA_KULIAH"].length > 0) db["MATA_KULIAH"].forEach(r => { if (r[1]) mapMatkul[r[1]] = r[2]; });
@@ -670,7 +759,8 @@ function getTaskData(semesterAktif, idUser) {
   return tasks;
 }
 
-function updateTaskStatus(taskId, newStatus, idUser) {
+function updateTaskStatus(taskId, newStatus, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const data = panggilAPI("BACA_SHEET", "TUGAS_MATERI").data;
   for (let i = 1; i < data.length; i++) {
     if (data[i][1] === taskId && data[i][0] === idUser) {
@@ -681,7 +771,8 @@ function updateTaskStatus(taskId, newStatus, idUser) {
   throw new Error("Tugas tidak ditemukan.");
 }
 
-function tambahTugasManual(idMatkul, namaTugas, deadline, semesterAktif, idUser) {
+function tambahTugasManual(idMatkul, namaTugas, deadline, semesterAktif, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const dataTugas = panggilAPI("BACA_SHEET", "TUGAS_MATERI").data;
   const headers = dataTugas.length > 0 ? dataTugas[0] : [];
   const semIdx = headers.findIndex(h => h.toString().toUpperCase() === "SEMESTER");
@@ -696,7 +787,8 @@ function tambahTugasManual(idMatkul, namaTugas, deadline, semesterAktif, idUser)
   return "Tugas berhasil ditambahkan!";
 }
 
-function editTugas(taskId, idMatkul, namaTugas, deadline, idUser) {
+function editTugas(taskId, idMatkul, namaTugas, deadline, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const data = panggilAPI("BACA_SHEET", "TUGAS_MATERI").data;
   for (let i = 1; i < data.length; i++) {
     if (data[i][1] === taskId && data[i][0] === idUser) {
@@ -706,7 +798,8 @@ function editTugas(taskId, idMatkul, namaTugas, deadline, idUser) {
   }
 }
 
-function hapusTugas(taskId, idUser) {
+function hapusTugas(taskId, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const data = panggilAPI("BACA_SHEET", "TUGAS_MATERI").data;
   for (let i = 1; i < data.length; i++) {
     if (data[i][1] === taskId && data[i][0] === idUser) {
@@ -716,7 +809,8 @@ function hapusTugas(taskId, idUser) {
   }
 }
 
-function getEventData(idUser) {
+function getEventData(idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const data = panggilAPI("BACA_SHEET", "EVENT_SEMINAR").data;
   const events = [];
   for (let i = 1; i < data.length; i++) {
@@ -726,8 +820,9 @@ function getEventData(idUser) {
   return events.reverse();
 }
 
-function uploadEvent(formObject, accessToken) {
+function uploadEvent(formObject, accessToken, emailUser) {
   if (!formObject.idUser) throw new Error("Akses ditolak.");
+  formObject.idUser = resolusiUserV1_(emailUser, formObject.idUser);
   const appFolderId = driveGetOrCreateFolder_(accessToken, "Kelakon Workspace", null);
   const eventFolderId = driveGetOrCreateFolder_(accessToken, "Penunjang Akademik", appFolderId);
 
@@ -743,14 +838,16 @@ function uploadEvent(formObject, accessToken) {
   return "Event berhasil ditambahkan!";
 }
 
-function deleteEvent(eventId, idUser) {
+function deleteEvent(eventId, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const data = panggilAPI("BACA_SHEET", "EVENT_SEMINAR").data;
   for (let i = 1; i < data.length; i++) {
     if (data[i][1] === eventId && data[i][0] === idUser) { panggilAPI("HAPUS_BARIS", "EVENT_SEMINAR", { baris: i + 1 }); return "Event dihapus!"; }
   }
 }
 
-function updateEventStatus(eventId, statusBaru, idUser) {
+function updateEventStatus(eventId, statusBaru, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const data = panggilAPI("BACA_SHEET", "EVENT_SEMINAR").data;
   for (let i = 1; i < data.length; i++) {
     if (data[i][1] === eventId && data[i][0] === idUser) {
@@ -760,7 +857,8 @@ function updateEventStatus(eventId, statusBaru, idUser) {
   }
 }
 
-function editEvent(eventId, namaBaru, waktuTempatBaru, linkBaru, statusBaru, idUser) {
+function editEvent(eventId, namaBaru, waktuTempatBaru, linkBaru, statusBaru, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const data = panggilAPI("BACA_SHEET", "EVENT_SEMINAR").data;
   for (let i = 1; i < data.length; i++) {
     if (data[i][1] === eventId && data[i][0] === idUser) {
@@ -770,7 +868,8 @@ function editEvent(eventId, namaBaru, waktuTempatBaru, linkBaru, statusBaru, idU
   }
 }
 
-function getKalenderData(idUser) {
+function getKalenderData(idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const data = panggilAPI("BACA_SHEET", "KALENDER_AKADEMIK").data;
   if (data.length <= 1) return [];
   const headers = data.shift();
@@ -788,7 +887,8 @@ function getKalenderData(idUser) {
     }));
 }
 
-function simpanKalenderBaru(semester, kegiatan, tanggalTeks, tipe, tglMulai, tglSelesai, idUser) {
+function simpanKalenderBaru(semester, kegiatan, tanggalTeks, tipe, tglMulai, tglSelesai, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   if (!idUser) throw new Error("Akses ditolak: User belum login.");
   panggilAPI("TAMBAH_BARIS", "KALENDER_AKADEMIK", {
     dataBaris: [idUser, semester, kegiatan, tanggalTeks, tipe, tglMulai, tglSelesai]
@@ -815,7 +915,8 @@ function hapusKalender(barisId, idUser) {
   return "Agenda dihapus!";
 }
 
-function sinkronKeGoogleCalendar(idUser, accessToken) {
+function sinkronKeGoogleCalendar(idUser, accessToken, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const db = panggilAPI("BACA_BANYAK_SHEET", "", { sheetNames: ["EVENT_SEMINAR", "TUGAS_MATERI", "KALENDER_AKADEMIK"] }).data;
   const calUrl = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 
@@ -919,7 +1020,8 @@ function cekKuotaDrive(accessToken) {
   };
 }
 
-function getTutorData(semesterAktif, idUser) {
+function getTutorData(semesterAktif, idUser, emailUser) {
+  idUser = resolusiUserV1_(emailUser, idUser);
   const data = panggilAPI("BACA_SHEET", "TUTOR_AI").data;
   if (data.length <= 1) return [];
   const headers = data.shift();
