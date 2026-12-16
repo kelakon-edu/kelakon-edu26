@@ -604,90 +604,127 @@ case 'hapusMatkul': {
 }
 
     case 'sinkronKeGoogleCalendar': {
-  const uid = args[0] || currentUserId;
-  const [tkSnap, evUserSnap, evGlobalSnap, klSnap, userDoc] = await Promise.all([
-    fbDb.collection('tasks').where('userId', '==', uid).get(),
-    fbDb.collection('events').where('userId', '==', uid).get(),
-    fbDb.collection('events').where('userId', '==', 'GLOBAL').get(),
-    fbDb.collection('kalender').where('userId', '==', uid).get(),
-    fbDb.collection('users').doc(uid).get()
-  ]);
+      const uid = (typeof args[0] === 'string' && args[0]) ? args[0] : currentUserId;
+      if (!uid) throw new Error('ID pengguna tidak ditemukan. Silakan muat ulang halaman.');
+      if (!googleAccessToken) throw new Error('Sesi Google tidak ditemukan. Silakan keluar dan masuk kembali.');
 
-  const syncedGlobals = new Set((userDoc.exists && Array.isArray(userDoc.data().syncedGlobalEvents))
-    ? userDoc.data().syncedGlobalEvents
-    : []);
-  let adaGlobalBaru = false;
-  let jumlahTerkirim = 0;
+      const [tkSnap, evUserSnap, evGlobalSnap, klSnap, userDoc] = await Promise.all([
+        fbDb.collection('tasks').where('userId', '==', uid).get(),
+        fbDb.collection('events').where('userId', '==', uid).get(),
+        fbDb.collection('events').where('userId', '==', 'GLOBAL').get(),
+        fbDb.collection('kalender').where('userId', '==', uid).get(),
+        fbDb.collection('users').doc(uid).get()
+      ]);
 
-  const tambahHariIso = (tglStr, jumlahHari = 1) => {
-    const [y, m, d] = tglStr.split('-').map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d + jumlahHari));
-    return dt.toISOString().slice(0, 10);
-  };
+      const syncedGlobals = new Set(
+        (userDoc.exists && Array.isArray(userDoc.data().syncedGlobalEvents))
+          ? userDoc.data().syncedGlobalEvents
+          : []
+      );
+      let adaGlobalBaru = false;
+      let jumlahTerkirim = 0;
 
-  const kirimEventGoogle = async (summary, description, startIso, endIsoExclusive) => {
-    const resCal = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + googleAccessToken,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        summary,
-        description,
-        start: { date: startIso },
-        end: { date: endIsoExclusive }
-      })
-    });
-    if (resCal.ok) jumlahTerkirim++;
-  };
+      const normalisasiTanggalIso_ = (val) => {
+        if (!val) return '';
+        if (typeof val === 'object' && typeof val.toDate === 'function') {
+          return val.toDate().toISOString().slice(0, 10);
+        }
+        const str = String(val).trim();
+        if (!str) return '';
+        const cocokIso = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (cocokIso) {
+          return `${cocokIso[1]}-${cocokIso[2].padStart(2, '0')}-${cocokIso[3].padStart(2, '0')}`;
+        }
+        const cocokIndo = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+        if (cocokIndo) {
+          return `${cocokIndo[3]}-${cocokIndo[2].padStart(2, '0')}-${cocokIndo[1].padStart(2, '0')}`;
+        }
+        const parsed = new Date(str);
+        return isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
+      };
 
-  for (const doc of tkSnap.docs) {
-    const t = doc.data();
-    if (!t.deadline || t.status === 'Selesai' || t.syncedCalendar) continue;
-    const tgl = String(t.deadline).split('T')[0];
-    await kirimEventGoogle(`[Tugas] ${t.nama} (${t.matkul || 'Umum'})`, 'Tenggat tugas dari Kelakon.edu', tgl, tambahHariIso(tgl, 1));
-    await doc.ref.update({ syncedCalendar: true });
-  }
+      const tambahHariIso = (tglStr, jumlahHari = 1) => {
+        const [y, m, d] = tglStr.split('-').map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d + jumlahHari));
+        return dt.toISOString().slice(0, 10);
+      };
 
-  for (const doc of evUserSnap.docs) {
-    const ev = doc.data();
-    if (!ev.tanggal || ev.status === 'Selesai' || ev.syncedCalendar) continue;
-    const mulai = String(ev.tanggal).split('T')[0];
-    const selesai = ev.tanggalSelesai ? String(ev.tanggalSelesai).split('T')[0] : mulai;
-    await kirimEventGoogle(`[Penunjang] ${ev.nama}`, `${ev.kategori || 'Kegiatan'} • ${ev.waktuTempat || ''}`, mulai, tambahHariIso(selesai, 1));
-    await doc.ref.update({ syncedCalendar: true });
-  }
+      const kirimEventGoogle = async (summary, description, startIso, endIsoExclusive) => {
+        const resCal = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + googleAccessToken,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            summary,
+            description,
+            start: { date: startIso },
+            end: { date: endIsoExclusive }
+          })
+        });
 
-  for (const doc of evGlobalSnap.docs) {
-    const ev = doc.data();
-    if (!ev.tanggal || ev.status === 'Selesai' || syncedGlobals.has(doc.id)) continue;
-    const mulai = String(ev.tanggal).split('T')[0];
-    const selesai = ev.tanggalSelesai ? String(ev.tanggalSelesai).split('T')[0] : mulai;
-    await kirimEventGoogle(`[Rekomendasi] ${ev.nama}`, `${ev.kategori || 'Kegiatan'} • ${ev.waktuTempat || ''}`, mulai, tambahHariIso(selesai, 1));
-    syncedGlobals.add(doc.id);
-    adaGlobalBaru = true;
-  }
+        if (!resCal.ok) {
+          const errBody = await resCal.json().catch(() => ({}));
+          const pesanGoogle = errBody?.error?.message || `HTTP ${resCal.status}`;
+          if (resCal.status === 401) {
+            throw new Error('Sesi Google telah kedaluwarsa (lebih dari 1 jam). Silakan Keluar lalu Masuk ulang.');
+          }
+          if (resCal.status === 403) {
+            throw new Error('Izin Google Calendar belum diberikan. Silakan Keluar, Masuk ulang, dan pastikan izin Google Calendar dicentang.');
+          }
+          throw new Error(`Google Calendar menolak sinkronisasi: ${pesanGoogle}`);
+        }
 
-  if (adaGlobalBaru) {
-    await fbDb.collection('users').doc(uid).update({
-      syncedGlobalEvents: Array.from(syncedGlobals)
-    }).catch(() => {});
-  }
+        jumlahTerkirim++;
+      };
 
-  for (const doc of klSnap.docs) {
-    const kl = doc.data();
-    if (!kl.tglMulai || kl.syncedCalendar) continue;
-    const mulai = String(kl.tglMulai).split('T')[0];
-    const selesai = kl.tglSelesai ? String(kl.tglSelesai).split('T')[0] : mulai;
-    await kirimEventGoogle(`[Akademik] ${kl.kegiatan}`, `Kalender Akademik (${kl.semester || ''})`, mulai, tambahHariIso(selesai, 1));
-    await doc.ref.update({ syncedCalendar: true });
-  }
+      for (const doc of tkSnap.docs) {
+        const t = doc.data();
+        const tgl = normalisasiTanggalIso_(t.deadline);
+        if (!tgl || t.status === 'Selesai' || t.syncedCalendar) continue;
+        await kirimEventGoogle(`[Tugas] ${t.nama} (${t.matkul || 'Umum'})`, 'Tenggat tugas dari Kelakon.edu', tgl, tambahHariIso(tgl, 1));
+        await doc.ref.update({ syncedCalendar: true });
+      }
 
-  return jumlahTerkirim > 0
-    ? `${jumlahTerkirim} agenda baru berhasil disinkronkan ke Google Calendar!`
-    : 'Semua jadwal, event, dan kalender sudah tersinkron dengan Google Calendar.';
-}
+      for (const doc of evUserSnap.docs) {
+        const ev = doc.data();
+        const mulai = normalisasiTanggalIso_(ev.tanggal);
+        if (!mulai || ev.status === 'Selesai' || ev.syncedCalendar) continue;
+        const selesai = normalisasiTanggalIso_(ev.tanggalSelesai) || mulai;
+        await kirimEventGoogle(`[Penunjang] ${ev.nama}`, `${ev.kategori || 'Kegiatan'} • ${ev.waktuTempat || ''}`, mulai, tambahHariIso(selesai, 1));
+        await doc.ref.update({ syncedCalendar: true });
+      }
+
+      for (const doc of evGlobalSnap.docs) {
+        const ev = doc.data();
+        const mulai = normalisasiTanggalIso_(ev.tanggal);
+        if (!mulai || ev.status === 'Selesai' || syncedGlobals.has(doc.id)) continue;
+        const selesai = normalisasiTanggalIso_(ev.tanggalSelesai) || mulai;
+        await kirimEventGoogle(`[Rekomendasi] ${ev.nama}`, `${ev.kategori || 'Kegiatan'} • ${ev.waktuTempat || ''}`, mulai, tambahHariIso(selesai, 1));
+        syncedGlobals.add(doc.id);
+        adaGlobalBaru = true;
+      }
+
+      if (adaGlobalBaru) {
+        await fbDb.collection('users').doc(uid).update({
+          syncedGlobalEvents: Array.from(syncedGlobals)
+        }).catch(() => {});
+      }
+
+      for (const doc of klSnap.docs) {
+        const kl = doc.data();
+        const mulai = normalisasiTanggalIso_(kl.tglMulai);
+        if (!mulai || kl.syncedCalendar) continue;
+        const selesai = normalisasiTanggalIso_(kl.tglSelesai) || mulai;
+        await kirimEventGoogle(`[Akademik] ${kl.kegiatan}`, `Kalender Akademik (${kl.semester || ''})`, mulai, tambahHariIso(selesai, 1));
+        await doc.ref.update({ syncedCalendar: true });
+      }
+
+      return jumlahTerkirim > 0
+        ? `${jumlahTerkirim} agenda baru berhasil disinkronkan ke Google Calendar!`
+        : `Tidak ada agenda baru untuk disinkronkan (Terbaca: ${klSnap.size} Kalender, ${evUserSnap.size + evGlobalSnap.size} Penunjang, ${tkSnap.size} Tugas).`;
+    }
 
     case 'getPengumumanGlobal': {
       const doc = await fbDb.collection('pengumuman').doc('global').get();
