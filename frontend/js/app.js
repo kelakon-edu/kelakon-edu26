@@ -2967,7 +2967,7 @@ function muatMoodHarian() {
 // MODUL LANDING PAGE: PETA SEBARAN 38 PROVINSI & PEMUTAR VIDEO YOUTUBE
 // =========================================================================
 // Nanti jika video YouTube sudah diunggah, cukup tempel link atau ID videonya di sini:
-const LANDING_YOUTUBE_URL = 'https://youtu.be/BPFnRePrnHM';
+const LANDING_YOUTUBE_URL = 'https://youtu.be/BPFnRePrnHM?si=V-OSPOtOWSqAC-gt';
 
 let sebaranPublikCache = { totalUser: 0, totalKampus: 0, provinsi: {} };
 let provinsiDipilihLanding = '';
