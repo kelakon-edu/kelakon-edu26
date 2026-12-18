@@ -6,7 +6,7 @@ Proyek ini dilengkapi dengan **Kelakon HQ** (`/admin/`), dasbor pengelola untuk 
 
 | Tautan | Alamat |
 | :--- | :--- |
-| **Aplikasi Web (Live)** | https://kelakon-edu26.netlify.app/ |
+| **Aplikasi Web (Live)** | https://kelakon-edu2026.netlify.app/ |
 | **Video Demo** | https://drive.google.com/file/d/1QwAwQC4THF2u9-17Op0wI9bUqi-MNP9R/view?usp=sharing |
 | **Repositori GitHub** | https://github.com/kelakon-edu/kelakon-edu26 |
 
